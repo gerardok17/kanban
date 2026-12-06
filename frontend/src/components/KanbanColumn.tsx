@@ -14,6 +14,7 @@ type KanbanColumnProps = {
   // Open the card dialog: to create a card in this column, or to view/edit one.
   onAddCard: (columnId: string) => void;
   onViewCard: (cardId: string) => void;
+  onViewMessages: (cardId: string) => void;
   onEditCard: (cardId: string) => void;
   onDeleteCard: (columnId: string, cardId: string) => void;
   // When true, this is the Done column and its cards can be completed.
@@ -28,6 +29,7 @@ export const KanbanColumn = ({
   onRename,
   onAddCard,
   onViewCard,
+  onViewMessages,
   onEditCard,
   onDeleteCard,
   canComplete = false,
@@ -83,6 +85,7 @@ export const KanbanColumn = ({
               card={card}
               labels={labelsOf(labels, card.labelIds)}
               onView={onViewCard}
+              onViewMessages={onViewMessages}
               onEdit={onEditCard}
               onDelete={(cardId) => onDeleteCard(column.id, cardId)}
               canComplete={canComplete}

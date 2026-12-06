@@ -43,6 +43,10 @@ class LabelError(Exception):
     """A label change that cannot be applied; the message is shown to the user."""
 
 
+class NotAuthorError(Exception):
+    """Only a message's author may edit or delete it."""
+
+
 # Label colors, in the order labels are listed. A board uses each color once,
 # so it has at most eight labels. Only the key is stored; the UI owns the hex.
 LABEL_COLORS = ("blue", "green", "yellow", "red", "gray", "purple", "pink", "orange")
@@ -189,6 +193,23 @@ SCHEMA_STATEMENTS = [
         INDEX idx_card_labels_label (label_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     """,
+    # Migration v8: messages on a card, by any user who can open its board.
+    # `user_id` is NULL once the author is deleted (the message stays);
+    # `edited_at` is NULL until the author edits it. Microsecond timestamps keep
+    # the thread in order when two messages land in the same second.
+    """
+    CREATE TABLE IF NOT EXISTS card_messages (
+        id VARCHAR(64) PRIMARY KEY,
+        card_id VARCHAR(64) NOT NULL,
+        user_id VARCHAR(64) NULL,
+        body TEXT NOT NULL,
+        created_at DATETIME(6) NOT NULL,
+        edited_at DATETIME(6) NULL,
+        FOREIGN KEY (card_id) REFERENCES cards(id) ON DELETE CASCADE,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
+        INDEX idx_card_messages_card (card_id, created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """,
 ]
 
 
@@ -283,6 +304,11 @@ def initialize_database() -> None:
         _exec(
             connection,
             "INSERT IGNORE INTO schema_migrations(version, applied_at) VALUES (7, %s)",
+            (utc_now(),),
+        )
+        _exec(
+            connection,
+            "INSERT IGNORE INTO schema_migrations(version, applied_at) VALUES (8, %s)",
             (utc_now(),),
         )
         # Seed a single Google-only owner, keyed on the allowlist email. No user
@@ -865,6 +891,18 @@ def _read_board(connection: Connection, board_id: str) -> dict[str, Any]:
         (board_id,),
     )
 
+    message_counts = _all(
+        connection,
+        """
+        SELECT card_messages.card_id, COUNT(*) AS count FROM card_messages
+        JOIN cards ON cards.id = card_messages.card_id
+        WHERE cards.board_id = %s AND cards.completed_at IS NULL
+        GROUP BY card_messages.card_id
+        """,
+        (board_id,),
+    )
+    message_count_by_card = {row["card_id"]: row["count"] for row in message_counts}
+
     card_ids_by_column: dict[str, list[str]] = {column["id"]: [] for column in columns}
     for position in positions:
         card_ids_by_column[position["column_id"]].append(position["card_id"])
@@ -892,6 +930,7 @@ def _read_board(connection: Connection, board_id: str) -> dict[str, Any]:
                 "createdBy": card["created_by"],
                 "createdAt": iso_utc(card["created_at"]),
                 "labelIds": label_ids_by_card[card["id"]],
+                "messageCount": message_count_by_card.get(card["id"], 0),
             }
             for card in cards
         },
@@ -1069,6 +1108,96 @@ def complete_card(username: str, card_id: str) -> str:
             (now, board_id),
         )
     return board_id
+
+
+# --- Card messages ---------------------------------------------------------
+# Everyone who can open a board posts on its cards; only a message's author may
+# edit or delete it. Each change returns the card's refreshed thread.
+
+
+def _card_messages(connection: Connection, card_id: str, user_id: str) -> list[dict[str, Any]]:
+    """A card's messages, oldest first. `mine` marks the ones `user_id` wrote."""
+    rows = _all(
+        connection,
+        """
+        SELECT card_messages.id, card_messages.user_id, card_messages.body,
+            card_messages.created_at, card_messages.edited_at,
+            COALESCE(authors.email, authors.username) AS author
+        FROM card_messages
+        LEFT JOIN users AS authors ON authors.id = card_messages.user_id
+        WHERE card_messages.card_id = %s
+        ORDER BY card_messages.created_at, card_messages.id
+        """,
+        (card_id,),
+    )
+    return [
+        {
+            "id": row["id"],
+            # The author's email; None once that user is deleted.
+            "author": row["author"],
+            "mine": row["user_id"] == user_id,
+            "body": row["body"],
+            "createdAt": iso_utc(row["created_at"]),
+            "editedAt": iso_utc(row["edited_at"]),
+        }
+        for row in rows
+    ]
+
+
+def _assert_message_author(
+    connection: Connection, card_id: str, message_id: str, user_id: str
+) -> None:
+    message = _one(
+        connection,
+        "SELECT user_id FROM card_messages WHERE id = %s AND card_id = %s",
+        (message_id, card_id),
+    )
+    if message is None:
+        raise ValueError("Message not found")
+    if message["user_id"] != user_id:
+        raise NotAuthorError("Only its author can change this message")
+
+
+def list_card_messages(username: str, card_id: str) -> list[dict[str, Any]]:
+    with connect() as connection:
+        _board_id_for_card(connection, username, card_id)
+        return _card_messages(connection, card_id, _user_id(connection, username))
+
+
+def add_card_message(username: str, card_id: str, body: str) -> list[dict[str, Any]]:
+    with connect() as connection:
+        _board_id_for_card(connection, username, card_id)
+        user_id = _user_id(connection, username)
+        _exec(
+            connection,
+            "INSERT INTO card_messages(id, card_id, user_id, body, created_at) VALUES (%s, %s, %s, %s, %s)",
+            (f"msg-{token_urlsafe(12)}", card_id, user_id, body, utc_now()),
+        )
+        return _card_messages(connection, card_id, user_id)
+
+
+def edit_card_message(
+    username: str, card_id: str, message_id: str, body: str
+) -> list[dict[str, Any]]:
+    with connect() as connection:
+        _board_id_for_card(connection, username, card_id)
+        user_id = _user_id(connection, username)
+        _assert_message_author(connection, card_id, message_id, user_id)
+        _exec(
+            connection,
+            "UPDATE card_messages SET body = %s, edited_at = %s WHERE id = %s",
+            (body, utc_now(), message_id),
+        )
+        return _card_messages(connection, card_id, user_id)
+
+
+def delete_card_message(username: str, card_id: str, message_id: str) -> list[dict[str, Any]]:
+    with connect() as connection:
+        _board_id_for_card(connection, username, card_id)
+        user_id = _user_id(connection, username)
+        _assert_message_author(connection, card_id, message_id, user_id)
+        _exec(connection, "DELETE FROM card_messages WHERE id = %s", (message_id,))
+        return _card_messages(connection, card_id, user_id)
 
 
 def move_card(username: str, card_id: str, column_id: str, position: int) -> str:

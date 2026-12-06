@@ -9,6 +9,8 @@ export type Card = {
   createdBy?: string | null;
   createdAt?: string;
   labelIds?: string[];
+  // How many messages the card's thread has.
+  messageCount?: number;
 };
 
 export type Column = {

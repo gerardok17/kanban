@@ -7,6 +7,7 @@ import { Markdown } from '@tiptap/markdown'
 // the real guard. `details` is Markdown, so the limit counts markup characters.
 export const CARD_TITLE_MAX_LENGTH = 64
 export const CARD_DETAILS_MAX_LENGTH = 5000
+export const CARD_MESSAGE_MAX_LENGTH = 2000
 
 // The card description editor. Content is stored as Markdown (never HTML), so
 // nothing a user types is ever rendered as live markup — see MarkdownContent.

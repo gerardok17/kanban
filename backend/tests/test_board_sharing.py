@@ -393,3 +393,91 @@ def test_cards_carry_labels_of_their_board() -> None:
     client.delete(f"{labels_url(board_id)}/{bug['id']}")
     board = client.get(f"/api/boards/{board_id}").json()
     assert card_label_names(board, "Login v2") == ["Feature"]
+
+
+def messages_url(card_id: str) -> str:
+    return f"/api/board/cards/{card_id}/messages"
+
+
+def message_count(board_id: str, card_id: str) -> int:
+    return client.get(f"/api/boards/{board_id}").json()["cards"][card_id]["messageCount"]
+
+
+def test_members_post_messages_on_a_card() -> None:
+    owner, member = make_user("owner"), make_user("member")
+    board_id = own_board(owner)
+    client.post(f"/api/boards/{board_id}/members", json={"email": member})
+    card_id = add_card(board_id, "Thread")
+    assert client.get(messages_url(card_id)).json() == []
+    assert message_count(board_id, card_id) == 0
+
+    # Owner and member both post; the thread is oldest first and marks your own.
+    response = client.post(messages_url(card_id), json={"body": "  **Hi** from the owner  "})
+    assert response.status_code == 201
+    as_user(member)
+    thread = client.post(messages_url(card_id), json={"body": "Hi back"}).json()
+    assert [(m["author"], m["body"], m["mine"]) for m in thread] == [
+        (owner, "**Hi** from the owner", False),
+        (member, "Hi back", True),
+    ]
+    assert all(m["createdAt"].endswith("+00:00") and m["editedAt"] is None for m in thread)
+    assert message_count(board_id, card_id) == 2
+
+    # A blank message is rejected.
+    assert client.post(messages_url(card_id), json={"body": "   "}).status_code == 422
+
+    # Someone who cannot open the board sees nothing and posts nothing.
+    as_user(make_user("stranger"))
+    assert client.get(messages_url(card_id)).status_code == 404
+    assert client.post(messages_url(card_id), json={"body": "Sneaky"}).status_code == 404
+
+
+def test_only_the_author_edits_or_deletes_a_message() -> None:
+    owner, member = make_user("owner"), make_user("member")
+    board_id = own_board(owner)
+    client.post(f"/api/boards/{board_id}/members", json={"email": member})
+    card_id = add_card(board_id, "Thread")
+    as_user(member)
+    [message] = client.post(messages_url(card_id), json={"body": "Draft"}).json()
+    message_url = f"{messages_url(card_id)}/{message['id']}"
+
+    # Not even the board's owner may change someone else's message.
+    as_user(owner)
+    assert client.patch(message_url, json={"body": "Hijacked"}).status_code == 403
+    assert client.delete(message_url).status_code == 403
+
+    as_user(member)
+    [edited] = client.patch(message_url, json={"body": "Final"}).json()
+    assert edited["body"] == "Final"
+    assert edited["editedAt"] is not None
+    assert edited["createdAt"] == message["createdAt"]
+    assert client.delete(message_url).json() == []
+    assert client.delete(message_url).status_code == 404
+
+    # A message id is only found under its own card.
+    [other] = client.post(messages_url(card_id), json={"body": "Here"}).json()
+    other_card = add_card(board_id, "Elsewhere")
+    assert client.delete(f"{messages_url(other_card)}/{other['id']}").status_code == 404
+
+
+def test_messages_outlive_their_author_and_go_with_their_card() -> None:
+    owner, member = make_user("owner"), make_user("member")
+    board_id = own_board(owner)
+    client.post(f"/api/boards/{board_id}/members", json={"email": member})
+    card_id = add_card(board_id, "Thread")
+    as_user(member)
+    client.post(messages_url(card_id), json={"body": "Bye"})
+
+    # A deleted author's message stays, with no author.
+    run_sql("DELETE FROM users WHERE username = %s", (member,))
+    as_user(owner)
+    [message] = client.get(messages_url(card_id)).json()
+    assert (message["author"], message["mine"], message["body"]) == (None, False, "Bye")
+
+    # Deleting the card deletes its thread.
+    client.delete(f"/api/board/cards/{card_id}")
+    with database.connect() as connection:
+        left = database._one(
+            connection, "SELECT COUNT(*) AS count FROM card_messages WHERE card_id = %s", (card_id,)
+        )
+    assert left["count"] == 0
