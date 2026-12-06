@@ -65,6 +65,32 @@ describe("KanbanBoard", () => {
     expect(within(column).getByText("Roadmap themes v2")).toBeInTheDocument();
   });
 
+  it("counts a card's messages and opens its thread from the count", async () => {
+    render(<KanbanBoard />);
+    const column = getFirstColumn();
+    expect(within(column).queryByRole("button", { name: /^Messages on/ })).toBeNull();
+    await userEvent.click(
+      within(column).getByRole("button", { name: "View Align roadmap themes" }),
+    );
+
+    const view = await screen.findByRole("dialog", { name: "Card details" });
+    await userEvent.click(within(view).getByRole("tab", { name: "Messages (0)" }));
+    await userEvent.type(await within(view).findByLabelText("New message"), "On it");
+    await userEvent.click(within(view).getByRole("button", { name: "Send" }));
+    await within(view).findByText("On it");
+    await userEvent.click(within(view).getByRole("button", { name: "Close" }));
+
+    await userEvent.click(
+      within(column).getByRole("button", { name: "Messages on Align roadmap themes: 1" }),
+    );
+    const reopened = await screen.findByRole("dialog", { name: "Card details" });
+    expect(within(reopened).getByRole("tab", { name: "Messages (1)" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(await within(reopened).findByText("On it")).toBeInTheDocument();
+  });
+
   it("moves a card to the end of another column by changing its status", async () => {
     render(<KanbanBoard />);
     const backlog = screen.getByTestId("column-col-backlog");

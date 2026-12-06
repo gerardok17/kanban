@@ -35,6 +35,11 @@ collections, with `column.cardIds` preserving card order.
   label per board, so a board has at most eight labels.
 - `card_labels`: `card_id` and `label_id` (composite primary key, both foreign
   keys, cascading). Which labels each card carries.
+- `card_messages`: `id` primary key, `card_id` foreign key to `cards`
+  (cascading), nullable `user_id` (foreign key to `users`: the author, set to
+  `NULL` when that user is deleted so the message stays), `body` (Markdown),
+  `created_at`, and nullable `edited_at`. Both timestamps are `DATETIME(6)`, so a
+  thread keeps its order when two messages land in the same second.
 - `card_positions`: `board_id`, `column_id`, `card_id`, and `position`, with
   foreign keys and unique `(column_id, position)` and `(column_id, card_id)`
   constraints. This is the relational equivalent of `column.cardIds` and makes
@@ -58,7 +63,8 @@ Timestamps are stored in UTC and returned as ISO 8601 strings with an explicit
 Migrations are additive, recorded in `schema_migrations`, and applied in order
 before serving requests: `1` the base schema, `2` `cards.completed_at`, `3`
 `users.email` with a nullable `password_hash` (Google sign-in), `4` `users.role`,
-`5` `board_shares`, `6` `cards.created_by`, and `7` `labels` with `card_labels`.
+`5` `board_shares`, `6` `cards.created_by`, `7` `labels` with `card_labels`, and
+`8` `card_messages`.
 Migration 6 credits existing cards to their board's owner, once; afterwards a `NULL`
 creator means a deleted user.
 
@@ -73,6 +79,9 @@ creator means a deleted user.
 - Everyone who can open a board manages its labels. Names are trimmed, required,
   and at most 16 characters, and may repeat; a color already used on the board is
   rejected. Deleting a label takes it off every card that carries it.
+- Everyone who can open a board posts messages on its cards; only a message's
+  author may edit or delete it (not even the board's owner). Bodies are trimmed,
+  required, and at most 2000 characters. An edit stamps `edited_at`.
 - User administration (list, add, change role, delete) is admin-only; the role is
   read from the database on every request. Deleting a user also ends their sessions.
 - IDs must be non-empty and unique within their entity type.
@@ -109,6 +118,12 @@ shape as `GET /api/board`.
   label of the card's board (otherwise `404`, and nothing is saved).
 - `DELETE /api/board/cards/{card_id}` removes a card and normalizes positions.
 - `POST /api/board/cards/{card_id}/move` accepts `{ "columnId": "...", "position": 0 }`.
+- Every card in the board carries `messageCount`. The thread itself is read and
+  changed through `/api/board/cards/{card_id}/messages`: `GET` lists it oldest first,
+  `POST` accepts `{ "body": "..." }`, and `PATCH` / `DELETE` on `.../messages/{message_id}`
+  edit or delete one (`403` for someone else's message). Each returns the refreshed
+  thread: `[{ "id", "author", "mine", "body", "createdAt", "editedAt" }]`, where
+  `author` is the email (`null` once deleted) and `mine` marks the caller's own.
 
 Unauthenticated requests return `401`. Unknown board-owned IDs return `404`;
 empty titles and other invalid payloads return `422`. Failed mutations do not

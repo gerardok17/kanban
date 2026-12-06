@@ -88,6 +88,14 @@ class CardUpdateRequest(BaseModel):
     labelIds: list[str] | None = None
 
 
+# A card message is Markdown, like a card's details; the limit counts the markup.
+CARD_MESSAGE_MAX_LENGTH = 2000
+
+
+class CardMessageRequest(BaseModel):
+    body: str = Field(max_length=CARD_MESSAGE_MAX_LENGTH)
+
+
 class CardMoveRequest(BaseModel):
     columnId: str
     position: int
@@ -545,6 +553,73 @@ def complete_board_card(
     except ValueError as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
     return database.get_board(username, board_id)
+
+
+# Messages: everyone who can open the board posts on its cards; only a message's
+# author edits or deletes it. Each change returns the card's refreshed thread.
+def _message_body(payload: CardMessageRequest) -> str:
+    body = payload.body.strip()
+    if not body:
+        raise HTTPException(status_code=422, detail="Message is required")
+    return body
+
+
+@app.get("/api/board/cards/{card_id}/messages")
+def list_card_messages(
+    card_id: str,
+    session: str | None = Cookie(default=None),
+) -> list[dict]:
+    username = require_session(session)
+    try:
+        return database.list_card_messages(username, card_id)
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+
+
+@app.post("/api/board/cards/{card_id}/messages", status_code=201)
+def add_card_message(
+    card_id: str,
+    payload: CardMessageRequest,
+    session: str | None = Cookie(default=None),
+) -> list[dict]:
+    username = require_session(session)
+    body = _message_body(payload)
+    try:
+        return database.add_card_message(username, card_id, body)
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+
+
+@app.patch("/api/board/cards/{card_id}/messages/{message_id}")
+def edit_card_message(
+    card_id: str,
+    message_id: str,
+    payload: CardMessageRequest,
+    session: str | None = Cookie(default=None),
+) -> list[dict]:
+    username = require_session(session)
+    body = _message_body(payload)
+    try:
+        return database.edit_card_message(username, card_id, message_id, body)
+    except database.NotAuthorError as error:
+        raise HTTPException(status_code=403, detail=str(error)) from error
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+
+
+@app.delete("/api/board/cards/{card_id}/messages/{message_id}")
+def delete_card_message(
+    card_id: str,
+    message_id: str,
+    session: str | None = Cookie(default=None),
+) -> list[dict]:
+    username = require_session(session)
+    try:
+        return database.delete_card_message(username, card_id, message_id)
+    except database.NotAuthorError as error:
+        raise HTTPException(status_code=403, detail=str(error)) from error
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
 
 
 frontend_directory = Path(__file__).resolve().parents[2] / "frontend"

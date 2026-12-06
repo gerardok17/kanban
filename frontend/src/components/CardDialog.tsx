@@ -3,7 +3,9 @@
 import { useEffect, useEffectEvent, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import clsx from 'clsx'
+import { CardMessages } from '@/components/CardMessages'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { Counter } from '@/components/Counter'
 import { LabelChips } from '@/components/LabelChip'
 import { MarkdownContent } from '@/components/MarkdownContent'
 import { RichTextEditor } from '@/components/RichTextEditor'
@@ -11,8 +13,11 @@ import { CARD_DETAILS_MAX_LENGTH, CARD_TITLE_MAX_LENGTH } from '@/lib/cardEditor
 import { formatDateTime } from '@/lib/dates'
 import type { Card, Column } from '@/lib/kanban'
 import { LABEL_COLORS, labelsOf, type Label } from '@/lib/labels'
+import type { MessagesSource } from '@/lib/messages'
 
 export type CardDialogMode = 'create' | 'view' | 'edit'
+// The view mode's tabs: the card itself, or its thread.
+export type CardDialogTab = 'details' | 'messages'
 
 type CardDialogProps = {
   // Mount with a `key` per card/open so each opening starts from fresh state.
@@ -26,20 +31,11 @@ type CardDialogProps = {
   labels: Label[]
   onSave: (title: string, details: string, columnId: string, labelIds: string[]) => void
   onClose: () => void
+  // The card's thread, shown in view mode's Messages tab.
+  messages?: MessagesSource
+  initialTab?: CardDialogTab
+  onMessageCountChange?: (count: number) => void
 }
-
-type CounterProps = { length: number; max: number }
-
-const Counter = ({ length, max }: CounterProps) => (
-  <span
-    className={clsx(
-      'text-xs tabular-nums',
-      length > max ? 'font-semibold text-[var(--accent-red)]' : 'text-black/40',
-    )}
-  >
-    {length}/{max}
-  </span>
-)
 
 // "Created by alex @ Sept 17th 09:17." — the email without its domain (the full
 // one on hover), in local time. Nothing for a card not created yet.
@@ -60,8 +56,8 @@ const CreatedLine = ({ card }: { card?: Card }) => {
   )
 }
 
-// The card's own place: create it, read it in full, or edit it. Per-card
-// messages are meant to live here too.
+// The card's own place: create it, read it in full, or edit it. View and edit
+// have a second tab with the card's messages.
 export const CardDialog = ({
   initialMode,
   card,
@@ -70,8 +66,17 @@ export const CardDialog = ({
   labels,
   onSave,
   onClose,
+  messages,
+  initialTab = 'details',
+  onMessageCountChange,
 }: CardDialogProps) => {
   const [mode, setMode] = useState<CardDialogMode>(initialMode)
+  const [tab, setTab] = useState<CardDialogTab>(initialTab)
+  // The thread loads on the first visit to its tab, then stays mounted (hidden
+  // under Details) so switching tabs never loses an unsent message.
+  const [messagesOpened, setMessagesOpened] = useState(initialTab === 'messages')
+  const [messageCount, setMessageCount] = useState(card?.messageCount ?? 0)
+  const [messagesDirty, setMessagesDirty] = useState(false)
   const initialTitle = card?.title ?? ''
   const initialDetails = card?.details ?? ''
   const [title, setTitle] = useState(initialTitle)
@@ -82,16 +87,20 @@ export const CardDialog = ({
   // The editor normalises the Markdown it loads; compare against that, not the
   // raw stored text, or opening a card would count as a change.
   const [detailsBaseline, setDetailsBaseline] = useState<string | null>(null)
-  const [discardOpen, setDiscardOpen] = useState(false)
+  // What a confirmed discard of unsent text goes on to do: close the dialog,
+  // switch from view to edit, or save the card.
+  const [pendingDiscard, setPendingDiscard] = useState<'close' | 'edit' | 'save' | null>(null)
+  const discardOpen = pendingDiscard !== null
 
   const isEditing = mode !== 'view'
-  const isDirty =
+  const cardDirty =
     isEditing &&
     (title !== initialTitle ||
       columnId !== initialColumnId ||
       labelIds.length !== initialLabelIds.length ||
       labelIds.some((labelId) => !initialLabelIds.includes(labelId)) ||
       (detailsBaseline !== null && details !== detailsBaseline))
+  const isDirty = cardDirty || messagesDirty
   const canSave =
     title.trim().length > 0 &&
     title.length <= CARD_TITLE_MAX_LENGTH &&
@@ -99,9 +108,40 @@ export const CardDialog = ({
 
   const requestClose = () => {
     if (isDirty) {
-      setDiscardOpen(true)
+      setPendingDiscard('close')
       return
     }
+    onClose()
+  }
+
+  const requestEdit = () => {
+    if (messagesDirty) {
+      setPendingDiscard('edit')
+      return
+    }
+    startEditing()
+  }
+
+  // Edit opens on the card's details; the thread is a tab away.
+  const startEditing = () => {
+    setTab('details')
+    setMode('edit')
+  }
+
+  const openTab = (next: CardDialogTab) => {
+    setTab(next)
+    if (next === 'messages') {
+      setMessagesOpened(true)
+    }
+  }
+
+  const handleMessageCount = (count: number) => {
+    setMessageCount(count)
+    onMessageCountChange?.(count)
+  }
+
+  const commitSave = () => {
+    onSave(title.trim(), details.trim(), columnId, labelIds)
     onClose()
   }
 
@@ -109,8 +149,12 @@ export const CardDialog = ({
     if (!canSave) {
       return
     }
-    onSave(title.trim(), details.trim(), columnId, labelIds)
-    onClose()
+    // Saving closes the dialog, which would silently drop an unsent message.
+    if (messagesDirty) {
+      setPendingDiscard('save')
+      return
+    }
+    commitSave()
   }
 
   const toggleLabel = (labelId: string) =>
@@ -132,7 +176,13 @@ export const CardDialog = ({
     if (event.key === 'Escape') {
       event.preventDefault()
       requestClose()
-    } else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && isEditing) {
+    } else if (
+      event.key === 'Enter' &&
+      (event.metaKey || event.ctrlKey) &&
+      isEditing &&
+      // Already handled: Cmd/Ctrl+Enter in a message box sends the message.
+      !event.defaultPrevented
+    ) {
       event.preventDefault()
       save()
     }
@@ -149,6 +199,42 @@ export const CardDialog = ({
   }
 
   const heading = mode === 'create' ? 'New card' : mode === 'edit' ? 'Edit card' : 'Card details'
+
+  // Details | Messages, for a card that exists (view and edit, not create).
+  const tabBar =
+    card && messages ? (
+      <div role='tablist' aria-label='Card sections' className='flex gap-1 border-b border-black/10'>
+        {(['details', 'messages'] as const).map((name) => (
+          <button
+            key={name}
+            type='button'
+            role='tab'
+            aria-selected={tab === name}
+            onClick={() => openTab(name)}
+            className={clsx(
+              '-mb-px border-b-2 px-3 py-2 text-xs font-semibold uppercase tracking-wide transition',
+              tab === name
+                ? 'border-[var(--primary-blue)] text-[var(--primary-blue)]'
+                : 'border-transparent text-[var(--gray-text)] hover:text-[var(--navy-dark)]',
+            )}
+          >
+            {name === 'details' ? 'Details' : `Messages (${messageCount})`}
+          </button>
+        ))}
+      </div>
+    ) : null
+
+  const thread =
+    card && messages && messagesOpened ? (
+      <div hidden={tab !== 'messages'}>
+        <CardMessages
+          cardId={card.id}
+          source={messages}
+          onCountChange={handleMessageCount}
+          onDirtyChange={setMessagesDirty}
+        />
+      </div>
+    ) : null
 
   return createPortal(
     // No close on backdrop click: a text selection that ends outside the panel
@@ -234,7 +320,8 @@ export const CardDialog = ({
                 ))}
               </select>
             </div>
-            <div>
+            {tabBar}
+            <div hidden={tab !== 'details'}>
               <RichTextEditor
                 initialMarkdown={initialDetails}
                 onReady={(markdown) => {
@@ -251,6 +338,7 @@ export const CardDialog = ({
                 <Counter length={details.length} max={CARD_DETAILS_MAX_LENGTH} />
               </div>
             </div>
+            {thread}
             <div className='flex flex-wrap items-center justify-between gap-x-3 gap-y-2'>
               <CreatedLine card={card} />
               <div className='ml-auto flex gap-2'>
@@ -276,29 +364,33 @@ export const CardDialog = ({
             <h2 className='font-display text-xl font-semibold break-words text-[var(--primary-blue)]'>
               {title}
             </h2>
-            {/* Same footprint as the editor, so a long description scrolls
-                here instead of pushing the dialog past the screen. */}
-            <div className='max-h-[50vh] min-h-[12rem] overflow-y-auto rounded-xl border border-[var(--stroke)] bg-white/60 px-3 py-2'>
-              {initialDetails ? (
-                <MarkdownContent markdown={initialDetails} />
-              ) : (
-                <p className='text-sm text-black/40'>No description.</p>
-              )}
+            {tabBar}
+            <div hidden={tab !== 'details'} className='space-y-4'>
+              {/* Same footprint as the editor, so a long description scrolls
+                  here instead of pushing the dialog past the screen. */}
+              <div className='max-h-[50vh] min-h-[12rem] overflow-y-auto rounded-xl border border-[var(--stroke)] bg-white/60 px-3 py-2'>
+                {initialDetails ? (
+                  <MarkdownContent markdown={initialDetails} />
+                ) : (
+                  <p className='text-sm text-black/40'>No description.</p>
+                )}
+              </div>
+              <LabelChips labels={labelsOf(labels, card?.labelIds)} />
             </div>
-            <LabelChips labels={labelsOf(labels, card?.labelIds)} />
+            {thread}
             <div className='flex flex-wrap items-center justify-between gap-x-3 gap-y-2'>
               <CreatedLine card={card} />
               <div className='ml-auto flex gap-2'>
                 <button
                   type='button'
-                  onClick={onClose}
+                  onClick={requestClose}
                   className='rounded-full border border-[var(--stroke)] px-4 py-2 text-xs font-semibold uppercase tracking-wide text-[var(--gray-text)] transition hover:text-[var(--navy-dark)]'
                 >
                   Close
                 </button>
                 <button
                   type='button'
-                  onClick={() => setMode('edit')}
+                  onClick={requestEdit}
                   autoFocus
                   className='rounded-full bg-[var(--secondary-purple)] px-4 py-2 text-xs font-semibold uppercase tracking-wide text-white transition hover:brightness-110'
                 >
@@ -311,15 +403,33 @@ export const CardDialog = ({
       </div>
       <ConfirmDialog
         open={discardOpen}
-        title='Discard changes?'
-        message='Your unsaved changes to this card will be lost.'
-        confirmLabel='Discard'
+        title={
+          messagesDirty && (pendingDiscard !== 'close' || !cardDirty)
+            ? 'Discard message?'
+            : 'Discard changes?'
+        }
+        message={
+          pendingDiscard === 'save'
+            ? 'Your unsent message will be lost when the card is saved.'
+            : pendingDiscard === 'close' && cardDirty && messagesDirty
+              ? 'Your unsaved changes and your unsent message will be lost.'
+              : messagesDirty
+                ? 'Your unsent message will be lost.'
+                : 'Your unsaved changes to this card will be lost.'
+        }
+        confirmLabel={pendingDiscard === 'save' ? 'Discard and save' : 'Discard'}
         cancelLabel='Keep editing'
         onConfirm={() => {
-          setDiscardOpen(false)
-          onClose()
+          setPendingDiscard(null)
+          if (pendingDiscard === 'edit') {
+            startEditing()
+          } else if (pendingDiscard === 'save') {
+            commitSave()
+          } else {
+            onClose()
+          }
         }}
-        onCancel={() => setDiscardOpen(false)}
+        onCancel={() => setPendingDiscard(null)}
       />
     </div>,
     document.body,

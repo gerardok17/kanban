@@ -1,5 +1,6 @@
 import type { BoardData } from "@/lib/kanban";
 import type { Label, LabelColor } from "@/lib/labels";
+import type { CardMessage, MessagesSource } from "@/lib/messages";
 
 // `detail` carries the server's human-readable reason when it sends one (e.g.
 // why a board could not be shared), so the UI can show it as-is.
@@ -191,3 +192,25 @@ export const updateUserRole = (userId: string, role: Role) =>
 
 export const deleteUser = (userId: string) =>
   request<User[]>(`/api/users/${userId}`, { method: "DELETE" });
+
+// A card's thread: everyone who can open the board posts; only a message's
+// author edits or deletes it. Each call returns the refreshed thread.
+const messagesPath = (cardId: string) => `/api/board/cards/${cardId}/messages`;
+
+export const remoteMessages: MessagesSource = {
+  list: (cardId) => request<CardMessage[]>(messagesPath(cardId)),
+  post: (cardId, body) =>
+    request<CardMessage[]>(messagesPath(cardId), {
+      method: "POST",
+      body: JSON.stringify({ body }),
+    }),
+  edit: (cardId, messageId, body) =>
+    request<CardMessage[]>(`${messagesPath(cardId)}/${messageId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ body }),
+    }),
+  remove: (cardId, messageId) =>
+    request<CardMessage[]>(`${messagesPath(cardId)}/${messageId}`, {
+      method: "DELETE",
+    }),
+};

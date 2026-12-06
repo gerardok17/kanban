@@ -12,7 +12,7 @@ import {
   type DragEndEvent,
   type DragStartEvent,
 } from '@dnd-kit/core'
-import { CardDialog, type CardDialogMode } from '@/components/CardDialog'
+import { CardDialog, type CardDialogMode, type CardDialogTab } from '@/components/CardDialog'
 import { KanbanColumn } from '@/components/KanbanColumn'
 import { KanbanCardPreview } from '@/components/KanbanCardPreview'
 import {
@@ -23,6 +23,7 @@ import {
   getBoard,
   getBoardById,
   moveCard as moveRemoteCard,
+  remoteMessages,
   renameColumn,
 } from '@/lib/api'
 import {
@@ -35,11 +36,12 @@ import {
   type BoardData,
 } from '@/lib/kanban'
 import { labelsOf } from '@/lib/labels'
+import { createDemoMessages } from '@/lib/messages'
 
 // Which card dialog is open: a new card for a column, or an existing card.
 type CardDialogState =
   | { mode: 'create'; columnId: string }
-  | { mode: Exclude<CardDialogMode, 'create'>; cardId: string }
+  | { mode: Exclude<CardDialogMode, 'create'>; cardId: string; tab?: CardDialogTab }
 
 export const KanbanBoard = ({
   onLogout,
@@ -60,6 +62,8 @@ export const KanbanBoard = ({
   const [isLoading, setIsLoading] = useState(remote)
   const [error, setError] = useState('')
   const [cardDialog, setCardDialog] = useState<CardDialogState | null>(null)
+  // Card threads: the API, or memory for the demo board.
+  const [messages] = useState(() => (remote ? remoteMessages : createDemoMessages()))
 
   useEffect(() => {
     if (!remote) {
@@ -266,6 +270,15 @@ export const KanbanBoard = ({
     void applyRemoteChange(() => completeCard(cardId))
   }
 
+  // Keep a card's message count in step with its thread, without a board reload.
+  const handleMessageCountChange = (cardId: string, messageCount: number) => {
+    setBoard((prev) =>
+      prev.cards[cardId] && prev.cards[cardId].messageCount !== messageCount
+        ? { ...prev, cards: { ...prev.cards, [cardId]: { ...prev.cards[cardId], messageCount } } }
+        : prev,
+    )
+  }
+
   const activeCard = activeCardId ? cardsById[activeCardId] : null
   const labels = board.labels ?? []
   const dialogCard =
@@ -325,6 +338,9 @@ export const KanbanBoard = ({
               onRename={handleRenameColumn}
               onAddCard={(columnId) => setCardDialog({ mode: 'create', columnId })}
               onViewCard={(cardId) => setCardDialog({ mode: 'view', cardId })}
+              onViewMessages={(cardId) =>
+                setCardDialog({ mode: 'view', cardId, tab: 'messages' })
+              }
               onEditCard={(cardId) => setCardDialog({ mode: 'edit', cardId })}
               onDeleteCard={handleDeleteCard}
               canComplete={remote && isDoneColumn(column.id)}
@@ -351,6 +367,11 @@ export const KanbanBoard = ({
           labels={labels}
           onSave={handleSaveCardDialog}
           onClose={() => setCardDialog(null)}
+          messages={messages}
+          initialTab={cardDialog.mode === 'view' ? cardDialog.tab : undefined}
+          onMessageCountChange={(count) =>
+            cardDialog.mode !== 'create' && handleMessageCountChange(cardDialog.cardId, count)
+          }
         />
       ) : null}
     </main>

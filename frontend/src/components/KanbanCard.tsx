@@ -13,6 +13,8 @@ type KanbanCardProps = {
   // The card's labels, shown between its description and its actions.
   labels: Label[]
   onView: (cardId: string) => void
+  // Open the card on its Messages tab.
+  onViewMessages: (cardId: string) => void
   onEdit: (cardId: string) => void
   onDelete: (cardId: string) => void
   // Only cards in the Done column can be completed (archived off the board).
@@ -24,6 +26,7 @@ export const KanbanCard = ({
   card,
   labels,
   onView,
+  onViewMessages,
   onEdit,
   onDelete,
   canComplete = false,
@@ -94,6 +97,29 @@ export const KanbanCard = ({
           ) : null}
         </div>
         <div className='flex items-center gap-1'>
+        {card.messageCount ? (
+          <button
+            type='button'
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={() => onViewMessages(card.id)}
+            className='inline-flex items-center gap-1 rounded-full border border-black/10 px-2 py-1 text-xs font-semibold tabular-nums text-black/50 transition hover:border-[var(--primary-blue)] hover:text-[var(--primary-blue)]'
+            aria-label={`Messages on ${card.title}: ${card.messageCount}`}
+          >
+            <svg
+              viewBox='0 0 24 24'
+              fill='none'
+              stroke='currentColor'
+              strokeWidth='2'
+              strokeLinecap='round'
+              strokeLinejoin='round'
+              className='h-3.5 w-3.5'
+              aria-hidden='true'
+            >
+              <path d='M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z' />
+            </svg>
+            {card.messageCount}
+          </button>
+        ) : null}
         <button
           type='button'
           onPointerDown={(event) => event.stopPropagation()}
