@@ -15,6 +15,8 @@ type KanbanCardProps = {
   onView: (cardId: string) => void
   // Open the card on its Messages tab.
   onViewMessages: (cardId: string) => void
+  // Open the card on its Files tab.
+  onViewFiles: (cardId: string) => void
   onEdit: (cardId: string) => void
   onDelete: (cardId: string) => void
   // Only cards in the Done column can be completed (archived off the board).
@@ -27,6 +29,7 @@ export const KanbanCard = ({
   labels,
   onView,
   onViewMessages,
+  onViewFiles,
   onEdit,
   onDelete,
   canComplete = false,
@@ -97,6 +100,29 @@ export const KanbanCard = ({
           ) : null}
         </div>
         <div className='flex items-center gap-1'>
+        {card.attachmentCount ? (
+          <button
+            type='button'
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={() => onViewFiles(card.id)}
+            className='inline-flex items-center gap-1 rounded-full border border-black/10 px-2 py-1 text-xs font-semibold tabular-nums text-black/50 transition hover:border-[var(--primary-blue)] hover:text-[var(--primary-blue)]'
+            aria-label={`Files on ${card.title}: ${card.attachmentCount}`}
+          >
+            <svg
+              viewBox='0 0 24 24'
+              fill='none'
+              stroke='currentColor'
+              strokeWidth='2'
+              strokeLinecap='round'
+              strokeLinejoin='round'
+              className='h-3.5 w-3.5'
+              aria-hidden='true'
+            >
+              <path d='m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48' />
+            </svg>
+            {card.attachmentCount}
+          </button>
+        ) : null}
         {card.messageCount ? (
           <button
             type='button'

@@ -352,6 +352,7 @@
         <span class="n">4</span>
         <h3>The database &mdash; shared MariaDB</h3>
         <p>Data lives in <code>kanbanpmdb</code> inside the shared <code>homelab-db</code> MariaDB container, reached with PyMySQL over <code>homelab-net</code> by container name. Data persists in the volume, so replacing the app container never touches it.</p>
+        <p>Files attached to cards are the one exception: their bytes live in a host folder, <code>~/Development/infra/mission-board/uploads</code>, bind-mounted into the container at <code>/app/data/uploads</code>; the database keeps only their metadata. A backup is the <code>kanbanpmdb</code> dump <strong>plus</strong> that folder.</p>
       </div>
       <div class="piece">
         <span class="n">5</span>

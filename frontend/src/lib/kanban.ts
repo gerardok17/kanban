@@ -11,6 +11,8 @@ export type Card = {
   labelIds?: string[];
   // How many messages the card's thread has.
   messageCount?: number;
+  // How many files are attached to the card.
+  attachmentCount?: number;
 };
 
 export type Column = {

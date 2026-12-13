@@ -8,6 +8,8 @@ import pymysql
 from pymysql.connections import Connection
 from pymysql.cursors import DictCursor
 
+from . import attachments
+
 
 DB_CONFIG: dict[str, Any] = {
     "host": os.getenv("MYSQL_HOST", "127.0.0.1"),
@@ -44,7 +46,12 @@ class LabelError(Exception):
 
 
 class NotAuthorError(Exception):
-    """Only a message's author may edit or delete it."""
+    """Only a message's author may edit or delete it; only a file's uploader or
+    the board's owner may delete a file."""
+
+
+class AttachmentLimitError(Exception):
+    """The card already has as many files as it may."""
 
 
 # Label colors, in the order labels are listed. A board uses each color once,
@@ -210,6 +217,24 @@ SCHEMA_STATEMENTS = [
         INDEX idx_card_messages_card (card_id, created_at)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     """,
+    # Migration v9: files attached to a card. The bytes live on disk, named by
+    # `id` (see attachments.py); this row is their metadata. `user_id` is NULL
+    # once the uploader is deleted (the file stays). The row goes with its card,
+    # and the code that deletes cards removes their files from disk.
+    """
+    CREATE TABLE IF NOT EXISTS card_attachments (
+        id VARCHAR(64) PRIMARY KEY,
+        card_id VARCHAR(64) NOT NULL,
+        user_id VARCHAR(64) NULL,
+        filename VARCHAR(255) NOT NULL,
+        content_type VARCHAR(64) NOT NULL,
+        size INT UNSIGNED NOT NULL,
+        created_at DATETIME(6) NOT NULL,
+        FOREIGN KEY (card_id) REFERENCES cards(id) ON DELETE CASCADE,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
+        INDEX idx_card_attachments_card (card_id, created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """,
 ]
 
 
@@ -309,6 +334,11 @@ def initialize_database() -> None:
         _exec(
             connection,
             "INSERT IGNORE INTO schema_migrations(version, applied_at) VALUES (8, %s)",
+            (utc_now(),),
+        )
+        _exec(
+            connection,
+            "INSERT IGNORE INTO schema_migrations(version, applied_at) VALUES (9, %s)",
             (utc_now(),),
         )
         # Seed a single Google-only owner, keyed on the allowlist email. No user
@@ -474,8 +504,15 @@ def delete_user(user_id: str) -> str:
             raise ValueError("User not found")
         if user_id == _first_user_id(connection):
             raise ValueError("The first user cannot be deleted")
-        # Boards (and their columns/cards) cascade-delete via the FK.
+        # Boards (and their columns/cards) cascade-delete via the FK; the files
+        # on those cards are removed from disk once that is committed.
+        files = _attachment_ids(
+            connection,
+            "cards.board_id IN (SELECT id FROM boards WHERE user_id = %s)",
+            (user_id,),
+        )
         _exec(connection, "DELETE FROM users WHERE id = %s", (user_id,))
+    attachments.remove(files)
     return target["username"]
 
 
@@ -666,7 +703,9 @@ def delete_board(username: str, board_id: str) -> None:
         )["count"]
         if remaining <= 1:
             raise ValueError("Cannot delete the only board")
+        files = _attachment_ids(connection, "cards.board_id = %s", (board_id,))
         _exec(connection, "DELETE FROM boards WHERE id = %s", (board_id,))
+    attachments.remove(files)
 
 
 # --- Board sharing ---------------------------------------------------------
@@ -903,6 +942,18 @@ def _read_board(connection: Connection, board_id: str) -> dict[str, Any]:
     )
     message_count_by_card = {row["card_id"]: row["count"] for row in message_counts}
 
+    attachment_counts = _all(
+        connection,
+        """
+        SELECT card_attachments.card_id, COUNT(*) AS count FROM card_attachments
+        JOIN cards ON cards.id = card_attachments.card_id
+        WHERE cards.board_id = %s AND cards.completed_at IS NULL
+        GROUP BY card_attachments.card_id
+        """,
+        (board_id,),
+    )
+    attachment_count_by_card = {row["card_id"]: row["count"] for row in attachment_counts}
+
     card_ids_by_column: dict[str, list[str]] = {column["id"]: [] for column in columns}
     for position in positions:
         card_ids_by_column[position["column_id"]].append(position["card_id"])
@@ -931,6 +982,7 @@ def _read_board(connection: Connection, board_id: str) -> dict[str, Any]:
                 "createdAt": iso_utc(card["created_at"]),
                 "labelIds": label_ids_by_card[card["id"]],
                 "messageCount": message_count_by_card.get(card["id"], 0),
+                "attachmentCount": attachment_count_by_card.get(card["id"], 0),
             }
             for card in cards
         },
@@ -1068,6 +1120,7 @@ def update_card(
 def delete_card(username: str, card_id: str) -> str:
     with connect() as connection:
         board_id = _board_id_for_card(connection, username, card_id)
+        files = _attachment_ids(connection, "cards.id = %s", (card_id,))
         _exec(
             connection,
             "DELETE FROM cards WHERE id = %s AND board_id = %s",
@@ -1079,6 +1132,7 @@ def delete_card(username: str, card_id: str) -> str:
             (utc_now(), board_id),
         )
         normalize_positions(connection, board_id)
+    attachments.remove(files)
     return board_id
 
 
@@ -1198,6 +1252,148 @@ def delete_card_message(username: str, card_id: str, message_id: str) -> list[di
         _assert_message_author(connection, card_id, message_id, user_id)
         _exec(connection, "DELETE FROM card_messages WHERE id = %s", (message_id,))
         return _card_messages(connection, card_id, user_id)
+
+
+# --- Card attachments ------------------------------------------------------
+# Everyone who can open a board attaches files to its cards; a file's uploader
+# or the board's owner may delete it. Each change returns the card's refreshed
+# file list. The bytes live on disk (attachments.py), named by the row's id.
+
+
+def _attachment_ids(connection: Connection, where: str, params: tuple) -> list[str]:
+    """The ids of the files on the cards matching `where` (over `cards`), read
+    before those cards are deleted so their files can be removed afterwards."""
+    rows = _all(
+        connection,
+        f"""
+        SELECT card_attachments.id FROM card_attachments
+        JOIN cards ON cards.id = card_attachments.card_id
+        WHERE {where}
+        """,
+        params,
+    )
+    return [row["id"] for row in rows]
+
+
+def _card_attachments(
+    connection: Connection, username: str, card_id: str, board_id: str
+) -> list[dict[str, Any]]:
+    """A card's files, oldest first. `mine` marks the ones the user uploaded;
+    `canDelete` the ones they may delete (theirs, or any on a board they own)."""
+    user_id = _user_id(connection, username)
+    is_owner = _is_board_owner(connection, username, board_id)
+    rows = _all(
+        connection,
+        """
+        SELECT card_attachments.id, card_attachments.user_id, card_attachments.filename,
+            card_attachments.content_type, card_attachments.size, card_attachments.created_at,
+            COALESCE(uploaders.email, uploaders.username) AS uploader
+        FROM card_attachments
+        LEFT JOIN users AS uploaders ON uploaders.id = card_attachments.user_id
+        WHERE card_attachments.card_id = %s
+        ORDER BY card_attachments.created_at, card_attachments.id
+        """,
+        (card_id,),
+    )
+    return [
+        {
+            "id": row["id"],
+            "filename": row["filename"],
+            "contentType": row["content_type"],
+            "size": row["size"],
+            # The uploader's email; None once that user is deleted.
+            "uploader": row["uploader"],
+            "mine": row["user_id"] == user_id,
+            "canDelete": is_owner or row["user_id"] == user_id,
+            "createdAt": iso_utc(row["created_at"]),
+        }
+        for row in rows
+    ]
+
+
+def list_card_attachments(username: str, card_id: str) -> list[dict[str, Any]]:
+    with connect() as connection:
+        board_id = _board_id_for_card(connection, username, card_id)
+        return _card_attachments(connection, username, card_id, board_id)
+
+
+def get_card_attachment(username: str, card_id: str, attachment_id: str) -> dict[str, Any]:
+    """A file's stored name and type, for serving it to someone who can open its board."""
+    with connect() as connection:
+        _board_id_for_card(connection, username, card_id)
+        row = _one(
+            connection,
+            "SELECT filename, content_type FROM card_attachments WHERE id = %s AND card_id = %s",
+            (attachment_id, card_id),
+        )
+    if row is None:
+        raise ValueError("File not found")
+    return row
+
+
+def add_card_attachment(
+    username: str, card_id: str, filename: str, content_type: str, data: bytes
+) -> list[dict[str, Any]]:
+    attachment_id = f"att-{token_urlsafe(16)}"
+    try:
+        with connect() as connection:
+            board_id = _board_id_for_card(connection, username, card_id)
+            # Lock the card so two uploads cannot both take its last free slot.
+            _one(connection, "SELECT id FROM cards WHERE id = %s FOR UPDATE", (card_id,))
+            count = _one(
+                connection,
+                "SELECT COUNT(*) AS count FROM card_attachments WHERE card_id = %s",
+                (card_id,),
+            )["count"]
+            if count >= attachments.ATTACHMENTS_PER_CARD:
+                raise AttachmentLimitError(
+                    f"A card can have at most {attachments.ATTACHMENTS_PER_CARD} files"
+                )
+            _exec(
+                connection,
+                """
+                INSERT INTO card_attachments(id, card_id, user_id, filename, content_type, size, created_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                """,
+                (
+                    attachment_id,
+                    card_id,
+                    _user_id(connection, username),
+                    filename,
+                    content_type,
+                    len(data),
+                    utc_now(),
+                ),
+            )
+            # Written before the commit: a failed write rolls the row back, and a
+            # failed commit removes the file below.
+            attachments.write(attachment_id, data)
+            return _card_attachments(connection, username, card_id, board_id)
+    except Exception:
+        attachments.remove([attachment_id])
+        raise
+
+
+def delete_card_attachment(
+    username: str, card_id: str, attachment_id: str
+) -> list[dict[str, Any]]:
+    with connect() as connection:
+        board_id = _board_id_for_card(connection, username, card_id)
+        row = _one(
+            connection,
+            "SELECT user_id FROM card_attachments WHERE id = %s AND card_id = %s",
+            (attachment_id, card_id),
+        )
+        if row is None:
+            raise ValueError("File not found")
+        if row["user_id"] != _user_id(connection, username) and not _is_board_owner(
+            connection, username, board_id
+        ):
+            raise NotAuthorError("Only its uploader or the board's owner can delete this file")
+        _exec(connection, "DELETE FROM card_attachments WHERE id = %s", (attachment_id,))
+        result = _card_attachments(connection, username, card_id, board_id)
+    attachments.remove([attachment_id])
+    return result
 
 
 def move_card(username: str, card_id: str, column_id: str, position: int) -> str:

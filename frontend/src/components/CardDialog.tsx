@@ -3,6 +3,7 @@
 import { useEffect, useEffectEvent, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import clsx from 'clsx'
+import { CardFiles } from '@/components/CardFiles'
 import { CardMessages } from '@/components/CardMessages'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Counter } from '@/components/Counter'
@@ -13,11 +14,12 @@ import { CARD_DETAILS_MAX_LENGTH, CARD_TITLE_MAX_LENGTH } from '@/lib/cardEditor
 import { formatDateTime } from '@/lib/dates'
 import type { Card, Column } from '@/lib/kanban'
 import { LABEL_COLORS, labelsOf, type Label } from '@/lib/labels'
+import type { AttachmentsSource } from '@/lib/attachments'
 import type { MessagesSource } from '@/lib/messages'
 
 export type CardDialogMode = 'create' | 'view' | 'edit'
-// The view mode's tabs: the card itself, or its thread.
-export type CardDialogTab = 'details' | 'messages'
+// The tabs of view and edit: the card itself, its thread, or its files.
+export type CardDialogTab = 'details' | 'messages' | 'files'
 
 type CardDialogProps = {
   // Mount with a `key` per card/open so each opening starts from fresh state.
@@ -35,6 +37,9 @@ type CardDialogProps = {
   messages?: MessagesSource
   initialTab?: CardDialogTab
   onMessageCountChange?: (count: number) => void
+  // The card's files, shown in the Files tab of view and edit.
+  attachments?: AttachmentsSource
+  onAttachmentCountChange?: (count: number) => void
 }
 
 // "Created by alex @ Sept 17th 09:17." — the email without its domain (the full
@@ -57,7 +62,7 @@ const CreatedLine = ({ card }: { card?: Card }) => {
 }
 
 // The card's own place: create it, read it in full, or edit it. View and edit
-// have a second tab with the card's messages.
+// have tabs for the card's messages and its files.
 export const CardDialog = ({
   initialMode,
   card,
@@ -69,6 +74,8 @@ export const CardDialog = ({
   messages,
   initialTab = 'details',
   onMessageCountChange,
+  attachments,
+  onAttachmentCountChange,
 }: CardDialogProps) => {
   const [mode, setMode] = useState<CardDialogMode>(initialMode)
   const [tab, setTab] = useState<CardDialogTab>(initialTab)
@@ -77,6 +84,9 @@ export const CardDialog = ({
   const [messagesOpened, setMessagesOpened] = useState(initialTab === 'messages')
   const [messageCount, setMessageCount] = useState(card?.messageCount ?? 0)
   const [messagesDirty, setMessagesDirty] = useState(false)
+  // Files load on the first visit to their tab too, and stay mounted after it.
+  const [filesOpened, setFilesOpened] = useState(initialTab === 'files')
+  const [attachmentCount, setAttachmentCount] = useState(card?.attachmentCount ?? 0)
   const initialTitle = card?.title ?? ''
   const initialDetails = card?.details ?? ''
   const [title, setTitle] = useState(initialTitle)
@@ -132,12 +142,19 @@ export const CardDialog = ({
     setTab(next)
     if (next === 'messages') {
       setMessagesOpened(true)
+    } else if (next === 'files') {
+      setFilesOpened(true)
     }
   }
 
   const handleMessageCount = (count: number) => {
     setMessageCount(count)
     onMessageCountChange?.(count)
+  }
+
+  const handleAttachmentCount = (count: number) => {
+    setAttachmentCount(count)
+    onAttachmentCountChange?.(count)
   }
 
   const commitSave = () => {
@@ -200,11 +217,21 @@ export const CardDialog = ({
 
   const heading = mode === 'create' ? 'New card' : mode === 'edit' ? 'Edit card' : 'Card details'
 
-  // Details | Messages, for a card that exists (view and edit, not create).
+  // Details | Messages | Files, for a card that exists (view and edit, not create).
+  const tabs: CardDialogTab[] = [
+    'details',
+    ...(messages ? (['messages'] as const) : []),
+    ...(attachments ? (['files'] as const) : []),
+  ]
+  const tabLabels: Record<CardDialogTab, string> = {
+    details: 'Details',
+    messages: `Messages (${messageCount})`,
+    files: `Files (${attachmentCount})`,
+  }
   const tabBar =
-    card && messages ? (
+    card && tabs.length > 1 ? (
       <div role='tablist' aria-label='Card sections' className='flex gap-1 border-b border-black/10'>
-        {(['details', 'messages'] as const).map((name) => (
+        {tabs.map((name) => (
           <button
             key={name}
             type='button'
@@ -218,7 +245,7 @@ export const CardDialog = ({
                 : 'border-transparent text-[var(--gray-text)] hover:text-[var(--navy-dark)]',
             )}
           >
-            {name === 'details' ? 'Details' : `Messages (${messageCount})`}
+            {tabLabels[name]}
           </button>
         ))}
       </div>
@@ -232,6 +259,18 @@ export const CardDialog = ({
           source={messages}
           onCountChange={handleMessageCount}
           onDirtyChange={setMessagesDirty}
+        />
+      </div>
+    ) : null
+
+  const filesPanel =
+    card && attachments && filesOpened ? (
+      <div hidden={tab !== 'files'}>
+        <CardFiles
+          cardId={card.id}
+          source={attachments}
+          active={tab === 'files' && !discardOpen}
+          onCountChange={handleAttachmentCount}
         />
       </div>
     ) : null
@@ -339,6 +378,7 @@ export const CardDialog = ({
               </div>
             </div>
             {thread}
+            {filesPanel}
             <div className='flex flex-wrap items-center justify-between gap-x-3 gap-y-2'>
               <CreatedLine card={card} />
               <div className='ml-auto flex gap-2'>
@@ -378,6 +418,7 @@ export const CardDialog = ({
               <LabelChips labels={labelsOf(labels, card?.labelIds)} />
             </div>
             {thread}
+            {filesPanel}
             <div className='flex flex-wrap items-center justify-between gap-x-3 gap-y-2'>
               <CreatedLine card={card} />
               <div className='ml-auto flex gap-2'>

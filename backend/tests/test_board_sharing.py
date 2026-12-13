@@ -6,7 +6,7 @@ import pymysql
 import pytest
 from fastapi.testclient import TestClient
 
-from app import database
+from app import attachments, database
 from app.main import app, sessions
 
 # Board access is enforced in SQL, so these tests run against a real MariaDB: a
@@ -481,3 +481,171 @@ def test_messages_outlive_their_author_and_go_with_their_card() -> None:
             connection, "SELECT COUNT(*) AS count FROM card_messages WHERE card_id = %s", (card_id,)
         )
     assert left["count"] == 0
+
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"pixels"
+PDF = b"%PDF-1.7\n" + b"pages"
+
+
+@pytest.fixture()
+def uploads(tmp_path, monkeypatch):
+    monkeypatch.setattr(attachments, "UPLOADS_DIR", tmp_path)
+    return tmp_path
+
+
+def files_url(card_id: str) -> str:
+    return f"/api/board/cards/{card_id}/attachments"
+
+
+def upload(card_id: str, name: str, data: bytes, content_type: str = "application/octet-stream"):
+    return client.post(files_url(card_id), files={"file": (name, data, content_type)})
+
+
+def attachment_count(board_id: str, card_id: str) -> int:
+    return client.get(f"/api/boards/{board_id}").json()["cards"][card_id]["attachmentCount"]
+
+
+def test_members_attach_files_to_a_card(uploads) -> None:
+    owner, member = make_user("owner"), make_user("member")
+    board_id = own_board(owner)
+    client.post(f"/api/boards/{board_id}/members", json={"email": member})
+    card_id = add_card(board_id, "Files")
+    assert client.get(files_url(card_id)).json() == []
+    assert attachment_count(board_id, card_id) == 0
+
+    response = upload(card_id, "diagram.png", PNG)
+    assert response.status_code == 201
+    as_user(member)
+    # The type comes from the bytes, not the name or the client's claim; any
+    # folders in the name are dropped.
+    files = upload(card_id, "C:\\Users\\me\\spec.pdf", PDF, "image/png").json()
+    assert [(f["filename"], f["contentType"], f["size"], f["uploader"], f["mine"]) for f in files] == [
+        ("diagram.png", "image/png", len(PNG), owner, False),
+        ("spec.pdf", "application/pdf", len(PDF), member, True),
+    ]
+    assert attachment_count(board_id, card_id) == 2
+
+    # The bytes are on disk, named by the attachment id, and served inline.
+    pdf_id = files[1]["id"]
+    assert (uploads / pdf_id).read_bytes() == PDF
+    served = client.get(f"{files_url(card_id)}/{pdf_id}")
+    assert served.status_code == 200
+    assert served.content == PDF
+    assert served.headers["content-type"] == "application/pdf"
+    assert served.headers["content-disposition"].startswith("inline")
+    assert served.headers["x-content-type-options"] == "nosniff"
+    downloaded = client.get(f"{files_url(card_id)}/{pdf_id}?download=true")
+    assert downloaded.headers["content-disposition"].startswith("attachment")
+
+    # Someone who cannot open the board sees, fetches, and uploads nothing.
+    as_user(make_user("stranger"))
+    assert client.get(files_url(card_id)).status_code == 404
+    assert client.get(f"{files_url(card_id)}/{pdf_id}").status_code == 404
+    assert upload(card_id, "sneaky.png", PNG).status_code == 404
+
+
+def test_only_allowed_types_up_to_10_mb_and_20_per_card(uploads) -> None:
+    owner = make_user("owner")
+    board_id = own_board(owner)
+    card_id = add_card(board_id, "Limits")
+
+    for name, data in [
+        ("photo.jpg", b"\xff\xd8\xff\xe0jpeg"),
+        ("anim.gif", b"GIF89a" + b"frames"),
+        ("shot.webp", b"RIFF\x00\x00\x00\x00WEBPVP8 "),
+    ]:
+        assert upload(card_id, name, data).status_code == 201
+
+    # Renaming a file does not get it past the type check.
+    for name, data in [
+        ("page.svg", b"<svg xmlns='http://www.w3.org/2000/svg'/>"),
+        ("fake.png", b"<html><script>alert(1)</script></html>"),
+        ("empty.pdf", b""),
+    ]:
+        response = upload(card_id, name, data)
+        assert response.status_code == 415
+        assert response.json()["detail"] == "Only PDF, PNG, JPG, GIF, or WEBP files can be attached"
+
+    too_big = PNG + b"x" * (attachments.ATTACHMENT_MAX_BYTES - len(PNG) + 1)
+    assert upload(card_id, "huge.png", too_big).status_code == 413
+    at_limit = too_big[:-1]
+    assert upload(card_id, "big.png", at_limit).status_code == 201
+
+    for index in range(attachments.ATTACHMENTS_PER_CARD - 4):
+        assert upload(card_id, f"file-{index}.png", PNG).status_code == 201
+    response = upload(card_id, "one-more.png", PNG)
+    assert response.status_code == 409
+    assert response.json()["detail"] == "A card can have at most 20 files"
+    assert attachment_count(board_id, card_id) == attachments.ATTACHMENTS_PER_CARD
+    assert len(list(uploads.iterdir())) == attachments.ATTACHMENTS_PER_CARD
+
+
+def test_the_uploader_or_the_board_owner_deletes_a_file(uploads) -> None:
+    owner, member, other = make_user("owner"), make_user("member"), make_user("other")
+    board_id = own_board(owner)
+    for email in (member, other):
+        client.post(f"/api/boards/{board_id}/members", json={"email": email})
+    card_id = add_card(board_id, "Files")
+    as_user(member)
+    [first] = upload(card_id, "first.png", PNG).json()
+    second = upload(card_id, "second.png", PNG).json()[1]
+    assert (first["canDelete"], second["canDelete"]) == (True, True)
+
+    # Another member may not delete it, and sees that they cannot.
+    as_user(other)
+    assert [f["canDelete"] for f in client.get(files_url(card_id)).json()] == [False, False]
+    assert client.delete(f"{files_url(card_id)}/{first['id']}").status_code == 403
+    assert (uploads / first["id"]).exists()
+
+    # Its uploader may, and so may the board's owner; the file leaves the disk.
+    as_user(member)
+    assert [f["id"] for f in client.delete(f"{files_url(card_id)}/{first['id']}").json()] == [
+        second["id"]
+    ]
+    as_user(owner)
+    assert client.get(files_url(card_id)).json()[0]["canDelete"] is True
+    assert client.delete(f"{files_url(card_id)}/{second['id']}").json() == []
+    assert client.delete(f"{files_url(card_id)}/{second['id']}").status_code == 404
+    assert list(uploads.iterdir()) == []
+
+    # A file id is only found under its own card.
+    [kept] = upload(card_id, "kept.png", PNG).json()
+    other_card = add_card(board_id, "Elsewhere")
+    assert client.get(f"{files_url(other_card)}/{kept['id']}").status_code == 404
+    assert client.delete(f"{files_url(other_card)}/{kept['id']}").status_code == 404
+
+
+def test_files_outlive_their_uploader_and_leave_the_disk_with_their_card(uploads) -> None:
+    owner, member = make_user("owner"), make_user("member")
+    board_id = own_board(owner)
+    client.post(f"/api/boards/{board_id}/members", json={"email": member})
+    card_id = add_card(board_id, "Files")
+    as_user(member)
+    [file] = upload(card_id, "keep.png", PNG).json()
+
+    # A deleted uploader's file stays, with no uploader; the owner can still delete it.
+    run_sql("DELETE FROM users WHERE username = %s", (member,))
+    as_user(owner)
+    [kept] = client.get(files_url(card_id)).json()
+    assert (kept["uploader"], kept["mine"], kept["canDelete"]) == (None, False, True)
+
+    # Deleting the card removes its files from the database and the disk.
+    client.delete(f"/api/board/cards/{card_id}")
+    assert not (uploads / file["id"]).exists()
+
+    # So does deleting a board (with only completed cards left on it).
+    second_board = client.post("/api/boards", json={"title": "Archive"}).json()["id"]
+    done_card = add_card(second_board, "Done")
+    [done_file] = upload(done_card, "done.pdf", PDF).json()
+    client.post(f"/api/board/cards/{done_card}/complete")
+    assert client.delete(f"/api/boards/{second_board}").status_code == 200
+    assert not (uploads / done_file["id"]).exists()
+
+    # And deleting a user removes the files on the boards they owned.
+    leaver = make_user("leaver")
+    leaver_board = own_board(leaver)
+    [leaver_file] = upload(add_card(leaver_board, "Mine"), "mine.png", PNG).json()
+    database.delete_user(
+        next(u["id"] for u in database.list_users() if u["email"] == leaver)
+    )
+    assert not (uploads / leaver_file["id"]).exists()

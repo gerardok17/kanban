@@ -40,6 +40,14 @@ collections, with `column.cardIds` preserving card order.
   `NULL` when that user is deleted so the message stays), `body` (Markdown),
   `created_at`, and nullable `edited_at`. Both timestamps are `DATETIME(6)`, so a
   thread keeps its order when two messages land in the same second.
+- `card_attachments`: `id` primary key, `card_id` foreign key to `cards`
+  (cascading), nullable `user_id` (foreign key to `users`: the uploader, set to
+  `NULL` when that user is deleted so the file stays), `filename` (as uploaded,
+  without folders), `content_type`, `size` (bytes), and `created_at`
+  (`DATETIME(6)`). The bytes are not in the database: each file is stored on disk
+  as `UPLOADS_DIR/<id>` (`/app/data/uploads` in the container, a bind-mounted
+  host folder in production). Deleting a card, a board, or a user removes the
+  files of the cards that go with it.
 - `card_positions`: `board_id`, `column_id`, `card_id`, and `position`, with
   foreign keys and unique `(column_id, position)` and `(column_id, card_id)`
   constraints. This is the relational equivalent of `column.cardIds` and makes
@@ -64,7 +72,7 @@ Migrations are additive, recorded in `schema_migrations`, and applied in order
 before serving requests: `1` the base schema, `2` `cards.completed_at`, `3`
 `users.email` with a nullable `password_hash` (Google sign-in), `4` `users.role`,
 `5` `board_shares`, `6` `cards.created_by`, `7` `labels` with `card_labels`, and
-`8` `card_messages`.
+`8` `card_messages`, and `9` `card_attachments`.
 Migration 6 credits existing cards to their board's owner, once; afterwards a `NULL`
 creator means a deleted user.
 
@@ -82,6 +90,10 @@ creator means a deleted user.
 - Everyone who can open a board posts messages on its cards; only a message's
   author may edit or delete it (not even the board's owner). Bodies are trimmed,
   required, and at most 2000 characters. An edit stamps `edited_at`.
+- Everyone who can open a board attaches files to its cards; a file's uploader or
+  the board's owner may delete it. Files are PDF, PNG, JPG, GIF, or WEBP (the type
+  is read from the file's first bytes, never its name), at most 10 MB each, and at
+  most 20 per card.
 - User administration (list, add, change role, delete) is admin-only; the role is
   read from the database on every request. Deleting a user also ends their sessions.
 - IDs must be non-empty and unique within their entity type.
@@ -124,6 +136,14 @@ shape as `GET /api/board`.
   edit or delete one (`403` for someone else's message). Each returns the refreshed
   thread: `[{ "id", "author", "mine", "body", "createdAt", "editedAt" }]`, where
   `author` is the email (`null` once deleted) and `mine` marks the caller's own.
+- Every card in the board carries `attachmentCount`. Its files are read and changed
+  through `/api/board/cards/{card_id}/attachments`: `GET` lists them oldest first,
+  `POST` uploads one as multipart field `file` (`413` over 10 MB, `415` for another
+  type, `409` once the card has 20), and `DELETE` on `.../attachments/{attachment_id}`
+  deletes one (`403` unless you uploaded it or own the board). Each returns the
+  refreshed list: `[{ "id", "filename", "contentType", "size", "uploader", "mine",
+  "canDelete", "createdAt" }]`. `GET .../attachments/{attachment_id}` serves the
+  file inline, or as a download with `?download=true`.
 
 Unauthenticated requests return `401`. Unknown board-owned IDs return `404`;
 empty titles and other invalid payloads return `422`. Failed mutations do not

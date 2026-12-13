@@ -41,6 +41,7 @@ services:
       - backend/.env.dev
     volumes:
       - ./backend:/app/backend
+      - kanban_dev_uploads:/app/data/uploads
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
@@ -49,3 +50,4 @@ services:
 
 volumes:
   kanban_dev_db:
+  kanban_dev_uploads:

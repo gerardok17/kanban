@@ -27,6 +27,7 @@ flowchart TB
         app["project-management-mvp<br/>Next.js + FastAPI<br/>127.0.0.1:8000"]
         db[("homelab-db<br/>MariaDB · kanbanpmdb")]
       end
+      files[("Card files<br/>~/Development/infra/mission-board/uploads")]
     end
 
     google["Google OIDC<br/>(email allowlist)"]
@@ -35,6 +36,7 @@ flowchart TB
     cftls <==>|"outbound tunnel · no inbound ports"| cfd
     cfd -->|"http://localhost:8000"| app
     app -->|"PyMySQL · by container name"| db
+    app -->|"bind mount · /app/data/uploads"| files
     app -.->|"OAuth redirect"| google
 ```
 
@@ -87,6 +89,13 @@ container (see [DATABASE.md](DATABASE.md)). The app connects with PyMySQL over
 `homelab-net`, addressing the DB by its **container name** (credentials come from
 the gitignored `.env`). Data persists in the `homelab-db` volume, so replacing
 the app container never touches user data.
+
+Files attached to cards are the one exception to "everything is in MariaDB":
+their bytes live in a host folder, `~/Development/infra/mission-board/uploads`
+(override with `MISSION_BOARD_UPLOADS_DIR`), which `start-linux.sh` creates and
+bind-mounts into the container at `/app/data/uploads`. The database keeps only
+their metadata. A backup of Mission Board is therefore the `kanbanpmdb` dump
+**plus** that folder.
 
 ### 5. Authentication — Google OIDC
 

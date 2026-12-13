@@ -1,5 +1,6 @@
 import type { BoardData } from "@/lib/kanban";
 import type { Label, LabelColor } from "@/lib/labels";
+import type { AttachmentsSource, CardAttachment } from "@/lib/attachments";
 import type { CardMessage, MessagesSource } from "@/lib/messages";
 
 // `detail` carries the server's human-readable reason when it sends one (e.g.
@@ -213,4 +214,48 @@ export const remoteMessages: MessagesSource = {
     request<CardMessage[]>(`${messagesPath(cardId)}/${messageId}`, {
       method: "DELETE",
     }),
+};
+
+// A card's files: everyone who can open the board uploads; a file's uploader or
+// the board's owner deletes it. Each change returns the refreshed list. Uploads
+// go through XMLHttpRequest, the only browser API that reports upload progress.
+const attachmentsPath = (cardId: string) => `/api/board/cards/${cardId}/attachments`;
+
+const uploadAttachment = (cardId: string, file: File, onProgress: (fraction: number) => void) =>
+  new Promise<CardAttachment[]>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", attachmentsPath(cardId));
+    xhr.responseType = "json";
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) {
+        onProgress(event.loaded / event.total);
+      }
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(xhr.response as CardAttachment[]);
+        return;
+      }
+      // The server's reason (wrong type, too big, card full) is the message.
+      const detail = typeof xhr.response?.detail === "string" ? xhr.response.detail : undefined;
+      const error: ApiError = new Error(detail ?? "The server could not complete that request.");
+      error.status = xhr.status;
+      error.detail = detail;
+      reject(error);
+    };
+    xhr.onerror = () => reject(new Error("The upload failed. Please try again."));
+    const body = new FormData();
+    body.append("file", file);
+    xhr.send(body);
+  });
+
+export const remoteAttachments: AttachmentsSource = {
+  list: (cardId) => request<CardAttachment[]>(attachmentsPath(cardId)),
+  upload: uploadAttachment,
+  remove: (cardId, attachmentId) =>
+    request<CardAttachment[]>(`${attachmentsPath(cardId)}/${attachmentId}`, {
+      method: "DELETE",
+    }),
+  url: (cardId, attachmentId, download = false) =>
+    `${attachmentsPath(cardId)}/${attachmentId}${download ? "?download=true" : ""}`,
 };
