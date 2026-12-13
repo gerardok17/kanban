@@ -5,13 +5,13 @@ from pathlib import Path
 from secrets import token_urlsafe
 
 from authlib.integrations.starlette_client import OAuth
-from fastapi import Cookie, FastAPI, HTTPException, Request, Response, status
-from fastapi.responses import RedirectResponse
+from fastapi import Cookie, FastAPI, File, HTTPException, Request, Response, UploadFile, status
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.sessions import SessionMiddleware
 
-from . import database
+from . import attachments, database
 
 
 @asynccontextmanager
@@ -616,6 +616,100 @@ def delete_card_message(
     username = require_session(session)
     try:
         return database.delete_card_message(username, card_id, message_id)
+    except database.NotAuthorError as error:
+        raise HTTPException(status_code=403, detail=str(error)) from error
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+
+
+# Files: everyone who can open the board attaches them to its cards; a file's
+# uploader or the board's owner deletes it. Each change returns the card's
+# refreshed file list. The type comes from the file's bytes, never its name.
+def _attachment_filename(name: str | None) -> str:
+    """The uploaded name without any folders or control characters, at most 255
+    characters (keeping its extension)."""
+    name = (name or "").replace("\\", "/").rsplit("/", 1)[-1]
+    name = "".join(char for char in name if char.isprintable()).strip() or "file"
+    if len(name) > 255:
+        stem, dot, extension = name.rpartition(".")
+        if dot and len(extension) <= 10:
+            name = stem[: 254 - len(extension)] + dot + extension
+        else:
+            name = name[:255]
+    return name
+
+
+@app.get("/api/board/cards/{card_id}/attachments")
+def list_card_attachments(
+    card_id: str,
+    session: str | None = Cookie(default=None),
+) -> list[dict]:
+    username = require_session(session)
+    try:
+        return database.list_card_attachments(username, card_id)
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+
+
+@app.post("/api/board/cards/{card_id}/attachments", status_code=201)
+def add_card_attachment(
+    card_id: str,
+    file: UploadFile = File(...),
+    session: str | None = Cookie(default=None),
+) -> list[dict]:
+    username = require_session(session)
+    data = file.file.read(attachments.ATTACHMENT_MAX_BYTES + 1)
+    if len(data) > attachments.ATTACHMENT_MAX_BYTES:
+        raise HTTPException(status_code=413, detail="Files can be at most 10 MB")
+    content_type = attachments.sniff_content_type(data)
+    if content_type is None:
+        raise HTTPException(
+            status_code=415, detail=f"Only {attachments.ALLOWED_TYPES} files can be attached"
+        )
+    try:
+        return database.add_card_attachment(
+            username, card_id, _attachment_filename(file.filename), content_type, data
+        )
+    except database.AttachmentLimitError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+
+
+@app.get("/api/board/cards/{card_id}/attachments/{attachment_id}")
+def get_card_attachment(
+    card_id: str,
+    attachment_id: str,
+    download: bool = False,
+    session: str | None = Cookie(default=None),
+) -> FileResponse:
+    username = require_session(session)
+    try:
+        attachment = database.get_card_attachment(username, card_id, attachment_id)
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    # The id was just found in the database, so it is one the server generated.
+    path = attachments.path_for(attachment_id)
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="File not found")
+    return FileResponse(
+        path,
+        media_type=attachment["content_type"],
+        filename=attachment["filename"],
+        content_disposition_type="attachment" if download else "inline",
+        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=3600"},
+    )
+
+
+@app.delete("/api/board/cards/{card_id}/attachments/{attachment_id}")
+def delete_card_attachment(
+    card_id: str,
+    attachment_id: str,
+    session: str | None = Cookie(default=None),
+) -> list[dict]:
+    username = require_session(session)
+    try:
+        return database.delete_card_attachment(username, card_id, attachment_id)
     except database.NotAuthorError as error:
         raise HTTPException(status_code=403, detail=str(error)) from error
     except ValueError as error:

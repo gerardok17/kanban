@@ -23,6 +23,7 @@ import {
   getBoard,
   getBoardById,
   moveCard as moveRemoteCard,
+  remoteAttachments,
   remoteMessages,
   renameColumn,
 } from '@/lib/api'
@@ -37,6 +38,7 @@ import {
 } from '@/lib/kanban'
 import { labelsOf } from '@/lib/labels'
 import { createDemoMessages } from '@/lib/messages'
+import { createDemoAttachments } from '@/lib/attachments'
 
 // Which card dialog is open: a new card for a column, or an existing card.
 type CardDialogState =
@@ -64,6 +66,8 @@ export const KanbanBoard = ({
   const [cardDialog, setCardDialog] = useState<CardDialogState | null>(null)
   // Card threads: the API, or memory for the demo board.
   const [messages] = useState(() => (remote ? remoteMessages : createDemoMessages()))
+  // Card files: the API, or memory for the demo board.
+  const [attachments] = useState(() => (remote ? remoteAttachments : createDemoAttachments()))
 
   useEffect(() => {
     if (!remote) {
@@ -279,6 +283,15 @@ export const KanbanBoard = ({
     )
   }
 
+  // Same for a card's file count, which uploads keep changing after the dialog closes.
+  const handleAttachmentCountChange = (cardId: string, attachmentCount: number) => {
+    setBoard((prev) =>
+      prev.cards[cardId] && prev.cards[cardId].attachmentCount !== attachmentCount
+        ? { ...prev, cards: { ...prev.cards, [cardId]: { ...prev.cards[cardId], attachmentCount } } }
+        : prev,
+    )
+  }
+
   const activeCard = activeCardId ? cardsById[activeCardId] : null
   const labels = board.labels ?? []
   const dialogCard =
@@ -341,6 +354,7 @@ export const KanbanBoard = ({
               onViewMessages={(cardId) =>
                 setCardDialog({ mode: 'view', cardId, tab: 'messages' })
               }
+              onViewFiles={(cardId) => setCardDialog({ mode: 'view', cardId, tab: 'files' })}
               onEditCard={(cardId) => setCardDialog({ mode: 'edit', cardId })}
               onDeleteCard={handleDeleteCard}
               canComplete={remote && isDoneColumn(column.id)}
@@ -371,6 +385,10 @@ export const KanbanBoard = ({
           initialTab={cardDialog.mode === 'view' ? cardDialog.tab : undefined}
           onMessageCountChange={(count) =>
             cardDialog.mode !== 'create' && handleMessageCountChange(cardDialog.cardId, count)
+          }
+          attachments={attachments}
+          onAttachmentCountChange={(count) =>
+            cardDialog.mode !== 'create' && handleAttachmentCountChange(cardDialog.cardId, count)
           }
         />
       ) : null}

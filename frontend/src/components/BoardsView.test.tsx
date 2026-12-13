@@ -29,6 +29,7 @@ vi.mock('@/lib/api', () => ({
   editCard: vi.fn(),
   getBoard: vi.fn(),
   moveCard: vi.fn(),
+  remoteAttachments: { list: vi.fn(), upload: vi.fn(), remove: vi.fn(), url: vi.fn() },
   remoteMessages: { list: vi.fn(), post: vi.fn(), edit: vi.fn(), remove: vi.fn() },
   renameColumn: vi.fn(),
 }))

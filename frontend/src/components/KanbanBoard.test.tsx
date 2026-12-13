@@ -91,6 +91,35 @@ describe("KanbanBoard", () => {
     expect(await within(reopened).findByText("On it")).toBeInTheDocument();
   });
 
+  it("counts a card's files and opens them from the count", async () => {
+    URL.createObjectURL = vi.fn(() => "blob:file");
+    render(<KanbanBoard />);
+    const column = getFirstColumn();
+    expect(within(column).queryByRole("button", { name: /^Files on/ })).toBeNull();
+    await userEvent.click(
+      within(column).getByRole("button", { name: "View Align roadmap themes" }),
+    );
+
+    const view = await screen.findByRole("dialog", { name: "Card details" });
+    await userEvent.click(within(view).getByRole("tab", { name: "Files (0)" }));
+    await userEvent.upload(
+      await within(view).findByLabelText("Choose files"),
+      new File(["png"], "plan.png", { type: "image/png" }),
+    );
+    await within(await within(view).findByRole("list", { name: "Files" })).findByText("plan.png");
+    await userEvent.click(within(view).getByRole("button", { name: "Close" }));
+
+    await userEvent.click(
+      within(column).getByRole("button", { name: "Files on Align roadmap themes: 1" }),
+    );
+    const reopened = await screen.findByRole("dialog", { name: "Card details" });
+    expect(within(reopened).getByRole("tab", { name: "Files (1)" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(await within(reopened).findByText("plan.png")).toBeInTheDocument();
+  });
+
   it("moves a card to the end of another column by changing its status", async () => {
     render(<KanbanBoard />);
     const backlog = screen.getByTestId("column-col-backlog");
