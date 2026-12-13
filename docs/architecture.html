@@ -357,7 +357,7 @@
       <div class="piece">
         <span class="n">5</span>
         <h3>Authentication &mdash; Google OIDC</h3>
-        <p>Sign-in is Google OAuth with an <strong>email allowlist</strong>: only added emails may enter. Since the app is publicly reachable, the allowlist is what keeps it private in practice.</p>
+        <p>Sign-in is Google OAuth with an <strong>email allowlist</strong>: only added emails may enter. Since the app is publicly reachable, the allowlist is what keeps it private in practice. The app asks Google for <code>openid email profile</code> and keeps only the email and the profile photo URL, refreshed on every sign-in.</p>
       </div>
     </div>
   </section>

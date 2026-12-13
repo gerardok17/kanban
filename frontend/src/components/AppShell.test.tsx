@@ -1,18 +1,43 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AppShell } from '@/components/AppShell'
 import { getSession } from '@/lib/api'
 
 vi.mock('@/lib/api', () => ({ getSession: vi.fn() }))
 // The views are not under test here; stub them so no data is fetched.
-vi.mock('@/components/BoardsView', () => ({ BoardsView: () => null }))
+vi.mock('@/components/BoardsView', () => ({
+  BoardsView: ({ initialBoardId }: { initialBoardId?: string | null }) => (
+    <p>Boards page{initialBoardId ? ` (${initialBoardId})` : ''}</p>
+  ),
+}))
 vi.mock('@/components/DashboardView', () => ({ DashboardView: () => null }))
 vi.mock('@/components/UsersView', () => ({ UsersView: () => <p>Users page</p> }))
+vi.mock('@/components/ProfileView', () => ({
+  ProfileView: ({
+    onOpenBoard,
+    onSaved,
+  }: {
+    onOpenBoard: (boardId: string) => void
+    onSaved: (profile: { nickname: string }) => void
+  }) => (
+    <div>
+      <p>Profile page</p>
+      <button type='button' onClick={() => onOpenBoard('board-7')}>
+        Open board 7
+      </button>
+      <button type='button' onClick={() => onSaved({ nickname: 'Ryder' })}>
+        Save nickname
+      </button>
+    </div>
+  ),
+}))
 
-const signInAs = (role: 'admin' | 'user') =>
+const signInAs = (role: 'admin' | 'user', extra: { nickname?: string; pictureUrl?: string } = {}) =>
   vi.mocked(getSession).mockResolvedValue({
     username: `${role}@example.com`,
     email: `${role}@example.com`,
+    nickname: extra.nickname ?? null,
+    pictureUrl: extra.pictureUrl ?? null,
     role,
   })
 
@@ -36,10 +61,67 @@ describe('AppShell user administration', () => {
     render(<AppShell remote onLogout={vi.fn()} />)
     await openAccountMenu()
 
-    // The email in "Log out" proves the session (and its role) has loaded.
-    expect(
-      await screen.findByRole('menuitem', { name: 'Log out (user@example.com)' }),
-    ).toBeInTheDocument()
+    // The name in "Log out" proves the session (and its role) has loaded.
+    expect(await screen.findByRole('menuitem', { name: 'Log out (user)' })).toBeInTheDocument()
     expect(screen.queryByRole('menuitem', { name: 'Users' })).not.toBeInTheDocument()
+  })
+})
+
+describe('AppShell profile', () => {
+  it('lists Profile between Users and Log out, and opens it', async () => {
+    signInAs('admin')
+    render(<AppShell remote onLogout={vi.fn()} />)
+    await openAccountMenu()
+
+    await screen.findByRole('menuitem', { name: 'Log out (admin)' })
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+      'Users',
+      'Profile',
+      'Log out (admin)',
+    ])
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Profile' }))
+    expect(screen.getByText('Profile page')).toBeInTheDocument()
+  })
+
+  it('shows your photo, or your initials, on the account button', async () => {
+    signInAs('user', { pictureUrl: 'https://lh3.googleusercontent.com/a/me' })
+    const { unmount } = render(<AppShell remote />)
+    const button = screen.getByRole('button', { name: 'Account menu' })
+    await vi.waitFor(() =>
+      expect(button.querySelector('img')).toHaveAttribute('src', 'https://lh3.googleusercontent.com/a/me'),
+    )
+    expect(button.querySelector('img')).toHaveAttribute('referrerpolicy', 'no-referrer')
+    unmount()
+
+    signInAs('user', { nickname: 'Pathfinder Ryder' })
+    render(<AppShell remote />)
+    expect(
+      await within(screen.getByRole('button', { name: 'Account menu' })).findByText('PR'),
+    ).toBeInTheDocument()
+  })
+
+  it('names you by your nickname once you save one', async () => {
+    signInAs('user', { nickname: 'Pathfinder' })
+    render(<AppShell remote onLogout={vi.fn()} />)
+    await openAccountMenu()
+    await screen.findByRole('menuitem', { name: 'Log out (Pathfinder)' })
+
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Profile' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save nickname' }))
+    await openAccountMenu()
+    expect(screen.getByRole('menuitem', { name: 'Log out (Ryder)' })).toBeInTheDocument()
+  })
+
+  it('opens a board picked on the profile, then forgets it', async () => {
+    signInAs('user')
+    render(<AppShell remote />)
+    await openAccountMenu()
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Profile' }))
+
+    await userEvent.click(screen.getByRole('button', { name: 'Open board 7' }))
+    expect(screen.getByText('Boards page (board-7)')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Boards' }))
+    expect(screen.getByText('Boards page')).toBeInTheDocument()
   })
 })

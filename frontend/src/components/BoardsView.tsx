@@ -18,9 +18,11 @@ import type { BoardData } from '@/lib/kanban'
 type BoardsViewProps = {
   onLogout?: () => void
   remote?: boolean
+  // A board to open first (picked on the Profile page), ahead of the URL's.
+  initialBoardId?: string | null
 }
 
-export const BoardsView = ({ onLogout, remote = false }: BoardsViewProps) => {
+export const BoardsView = ({ onLogout, remote = false, initialBoardId = null }: BoardsViewProps) => {
   const [boards, setBoards] = useState<BoardSummary[]>([])
   const [activeBoardId, setActiveBoardId] = useState<string | null>(null)
   const [cardCount, setCardCount] = useState<number | null>(null)
@@ -52,14 +54,15 @@ export const BoardsView = ({ onLogout, remote = false }: BoardsViewProps) => {
           list,
           new URLSearchParams(window.location.search).get('board'),
         )
-        setActiveBoardId((prev) => prev ?? fromUrl)
+        const picked = list.some((board) => board.id === initialBoardId) ? initialBoardId : null
+        setActiveBoardId((prev) => prev ?? picked ?? fromUrl)
       })
       .catch((requestError: { status?: number }) => {
         if (!handleUnauthorized(requestError)) {
           setError('Unable to load boards.')
         }
       })
-  }, [remote, handleUnauthorized])
+  }, [remote, handleUnauthorized, initialBoardId])
 
   // Reflect the active board in the URL (?board=<title>) so it is shareable and
   // survives a refresh. replaceState keeps board switches out of history.

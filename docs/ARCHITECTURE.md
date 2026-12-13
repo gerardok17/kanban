@@ -101,7 +101,9 @@ their metadata. A backup of Mission Board is therefore the `kanbanpmdb` dump
 
 Sign-in is **Google OAuth (OIDC)** with an **email allowlist**: only emails added
 under Users may sign in. Since the app is publicly reachable, this allowlist is
-what keeps it private in practice.
+what keeps it private in practice. The app asks Google for `openid email profile`
+and keeps only the email and the profile photo URL (refreshed on every sign-in);
+browsers load the photo straight from Google, with no referrer.
 
 ## Why this shape (the security story)
 

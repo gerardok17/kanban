@@ -9,6 +9,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Counter } from '@/components/Counter'
 import { LabelChips } from '@/components/LabelChip'
 import { MarkdownContent } from '@/components/MarkdownContent'
+import { PersonName } from '@/components/PersonName'
 import { RichTextEditor } from '@/components/RichTextEditor'
 import { CARD_DETAILS_MAX_LENGTH, CARD_TITLE_MAX_LENGTH } from '@/lib/cardEditor'
 import { formatDateTime } from '@/lib/dates'
@@ -42,20 +43,16 @@ type CardDialogProps = {
   onAttachmentCountChange?: (count: number) => void
 }
 
-// "Created by alex @ Sept 17th 09:17." — the email without its domain (the full
-// one on hover), in local time. Nothing for a card not created yet.
+// "Created by alex @ Sept 17th 09:17." — the creator's nickname, or their email
+// without its domain (the full one on hover), in local time. Nothing for a card
+// not created yet.
 const CreatedLine = ({ card }: { card?: Card }) => {
   if (!card?.createdAt) {
     return null
   }
   return (
     <p className='text-xs text-[var(--gray-text)]'>
-      Created by{' '}
-      {card.createdBy ? (
-        <span title={card.createdBy}>{card.createdBy.split('@')[0]}</span>
-      ) : (
-        'a deleted user'
-      )}{' '}
+      Created by <PersonName email={card.createdBy} nickname={card.createdByNickname} />{' '}
       @ {formatDateTime(card.createdAt)}.
     </p>
   )

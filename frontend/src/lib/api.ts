@@ -29,8 +29,17 @@ const request = async <T>(path: string, options?: RequestInit): Promise<T> => {
   return response.json() as Promise<T>;
 };
 
-export const getSession = () =>
-  request<{ username: string; email: string | null; role: Role | null }>("/api/auth/session");
+// The signed-in user, as the header shows them: `nickname` is null until they
+// set one, `pictureUrl` until Google sends a photo at sign-in.
+export type Session = {
+  username: string;
+  email: string | null;
+  nickname: string | null;
+  pictureUrl: string | null;
+  role: Role | null;
+};
+
+export const getSession = () => request<Session>("/api/auth/session");
 
 export const getBoard = () => request<BoardData>("/api/board");
 
@@ -84,6 +93,7 @@ export type BoardSummary = {
   // False for a board someone else owns and shared with the signed-in user.
   isOwner: boolean;
   ownerEmail: string;
+  ownerNickname: string | null;
 };
 
 // A card archived off the board via the "complete" action. Surfaced in the
@@ -117,6 +127,7 @@ export const deleteBoard = (boardId: string) =>
 export type BoardMember = {
   id: string;
   email: string;
+  nickname: string | null;
   isOwner: boolean;
 };
 
@@ -169,6 +180,7 @@ export type User = {
   id: string;
   username: string;
   email: string | null;
+  nickname: string | null;
   role: Role;
   created_at: string | null;
 };
@@ -193,6 +205,25 @@ export const updateUserRole = (userId: string, role: Role) =>
 
 export const deleteUser = (userId: string) =>
   request<User[]>(`/api/users/${userId}`, { method: "DELETE" });
+
+// The signed-in user's profile: their email (fixed), Google photo, nickname,
+// app role, and the boards they can open (owned first). Only the nickname can
+// be changed; an empty one shows the email again.
+export type Profile = {
+  email: string | null;
+  nickname: string | null;
+  pictureUrl: string | null;
+  role: Role | null;
+  boards: BoardSummary[];
+};
+
+export const getProfile = () => request<Profile>("/api/profile");
+
+export const updateNickname = (nickname: string) =>
+  request<Profile>("/api/profile", {
+    method: "PATCH",
+    body: JSON.stringify({ nickname }),
+  });
 
 // A card's thread: everyone who can open the board posts; only a message's
 // author edits or deletes it. Each call returns the refreshed thread.

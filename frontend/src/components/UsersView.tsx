@@ -94,6 +94,7 @@ export const UsersView = ({ remote = false }: { remote?: boolean }) => {
             <tr>
               <th>ID</th>
               <th>Email</th>
+              <th>Nickname</th>
               <th>Role</th>
               <th>Created</th>
               <th>Action</th>
@@ -104,6 +105,7 @@ export const UsersView = ({ remote = false }: { remote?: boolean }) => {
               <tr key={user.id}>
                 <td>{index + 1}</td>
                 <td>{user.email ?? user.username}</td>
+                <td>{user.nickname ?? ''}</td>
                 <td>
                   {/* The first user is the owner: always an admin. */}
                   <select

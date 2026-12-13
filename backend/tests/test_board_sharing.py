@@ -649,3 +649,53 @@ def test_files_outlive_their_uploader_and_leave_the_disk_with_their_card(uploads
         next(u["id"] for u in database.list_users() if u["email"] == leaver)
     )
     assert not (uploads / leaver_file["id"]).exists()
+
+
+def test_the_profile_shows_who_you_are_and_your_boards() -> None:
+    owner, member = make_user("owner"), make_user("member")
+    board_id = own_board(owner)
+    client.post(f"/api/boards/{board_id}/members", json={"email": member})
+    database.set_picture_url(member, "https://lh3.googleusercontent.com/a/member")
+
+    as_user(member)
+    profile = client.get("/api/profile").json()
+    assert (profile["email"], profile["nickname"], profile["role"]) == (member, None, "user")
+    assert profile["pictureUrl"] == "https://lh3.googleusercontent.com/a/member"
+    assert client.get("/api/auth/session").json()["pictureUrl"] == profile["pictureUrl"]
+    # Their own starter board first (owner), then the one shared with them (member).
+    roles = [(board["isOwner"], board["ownerEmail"]) for board in profile["boards"]]
+    assert roles == [(True, member), (False, owner)]
+    assert profile["boards"][1]["id"] == board_id
+
+
+def test_a_nickname_shows_instead_of_the_email(uploads) -> None:
+    owner, member = make_user("owner"), make_user("member")
+    board_id = own_board(owner)
+    client.post(f"/api/boards/{board_id}/members", json={"email": member})
+    as_user(member)
+    card_id = add_card(board_id, "Named")
+    client.post(messages_url(card_id), json={"body": "Hi"})
+    upload(card_id, "named.png", PNG)
+
+    # Only the nickname changes; it is trimmed.
+    profile = client.patch("/api/profile", json={"nickname": "  Pathfinder  "}).json()
+    assert (profile["nickname"], profile["email"]) == ("Pathfinder", member)
+
+    # Everywhere the member's email is shown, their nickname comes with it.
+    board = client.get(f"/api/boards/{board_id}").json()
+    assert board["cards"][card_id]["createdByNickname"] == "Pathfinder"
+    assert client.get(messages_url(card_id)).json()[0]["authorNickname"] == "Pathfinder"
+    assert client.get(files_url(card_id)).json()[0]["uploaderNickname"] == "Pathfinder"
+    members = client.get(f"/api/boards/{board_id}/members").json()
+    assert [(m["email"], m["nickname"]) for m in members] == [(owner, None), (member, "Pathfinder")]
+    assert next(u for u in database.list_users() if u["email"] == member)["nickname"] == "Pathfinder"
+
+    # A board owner's nickname shows to those it is shared with.
+    as_user(owner)
+    client.patch("/api/profile", json={"nickname": "Ryder"})
+    as_user(member)
+    shared = next(board for board in client.get("/api/boards").json() if board["id"] == board_id)
+    assert shared["ownerNickname"] == "Ryder"
+
+    # Clearing it (only spaces) shows the email again.
+    assert client.patch("/api/profile", json={"nickname": "   "}).json()["nickname"] is None

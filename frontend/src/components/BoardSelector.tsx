@@ -82,7 +82,11 @@ export const BoardSelector = ({
                     {board.isOwner ? null : (
                       <span
                         className='rounded-full bg-[var(--surface)] px-2 py-0.5 text-xs font-semibold text-[var(--gray-text)]'
-                        title={`Shared by ${board.ownerEmail}`}
+                        title={`Shared by ${
+                          board.ownerNickname
+                            ? `${board.ownerNickname} (${board.ownerEmail})`
+                            : board.ownerEmail
+                        }`}
                       >
                         Shared
                       </span>
