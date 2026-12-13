@@ -112,8 +112,12 @@ export const SharedWithSelector = ({ boardId, isOwner }: SharedWithSelectorProps
                 key={member.id}
                 className='flex items-center justify-between gap-2 px-4 py-2 text-sm text-[var(--navy-dark)]'
               >
-                <span className='truncate' title={member.email}>
-                  {member.email}
+                {/* The nickname, with the email under it; just the email until one is set. */}
+                <span className='min-w-0' title={member.email}>
+                  <span className='block truncate'>{member.nickname || member.email}</span>
+                  {member.nickname ? (
+                    <span className='block truncate text-xs text-[var(--gray-text)]'>{member.email}</span>
+                  ) : null}
                 </span>
                 {member.isOwner ? (
                   <span className='rounded-full bg-[var(--surface)] px-2 py-0.5 text-xs font-semibold text-[var(--gray-text)]'>

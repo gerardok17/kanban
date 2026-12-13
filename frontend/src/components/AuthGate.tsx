@@ -180,7 +180,8 @@ export const AuthGate = () => {
               </svg>
               <span>
                 Your password stays with Google. Mission Board never sees or stores it:
-                Google confirms who you are, and all we keep is your email address.
+                Google confirms who you are, and all we keep is your email address and
+                your Google profile photo.
               </span>
             </p>
           </div>

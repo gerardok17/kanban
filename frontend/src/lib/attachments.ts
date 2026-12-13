@@ -9,6 +9,8 @@ export type CardAttachment = {
   contentType: string
   size: number
   uploader: string | null
+  // The uploader's nickname, when they set one.
+  uploaderNickname?: string | null
   mine: boolean
   canDelete: boolean
   createdAt: string

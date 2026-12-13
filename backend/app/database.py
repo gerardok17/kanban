@@ -235,6 +235,15 @@ SCHEMA_STATEMENTS = [
         INDEX idx_card_attachments_card (card_id, created_at)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     """,
+    # Migration v10: profiles. `nickname` is what the app shows instead of the
+    # email once a user sets it (NULL until then); `picture_url` is the Google
+    # profile photo, refreshed on every sign-in (NULL when Google sends none).
+    """
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS nickname VARCHAR(32) NULL
+    """,
+    """
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS picture_url VARCHAR(1024) NULL
+    """,
 ]
 
 
@@ -341,6 +350,11 @@ def initialize_database() -> None:
             "INSERT IGNORE INTO schema_migrations(version, applied_at) VALUES (9, %s)",
             (utc_now(),),
         )
+        _exec(
+            connection,
+            "INSERT IGNORE INTO schema_migrations(version, applied_at) VALUES (10, %s)",
+            (utc_now(),),
+        )
         # Seed a single Google-only owner, keyed on the allowlist email. No user
         # is seeded without SEED_EMAIL, so the public repo never ships a default
         # (previously guessable) account. Keyed on email — not a username — so an
@@ -395,13 +409,14 @@ def list_users() -> list[dict[str, Any]]:
     with connect() as connection:
         users = _all(
             connection,
-            "SELECT id, username, email, role, created_at FROM users ORDER BY created_at, username",
+            "SELECT id, username, email, nickname, role, created_at FROM users ORDER BY created_at, username",
         )
     return [
         {
             "id": user["id"],
             "username": user["username"],
             "email": user["email"],
+            "nickname": user["nickname"],
             "role": user["role"],
             "created_at": iso_utc(user["created_at"]),
         }
@@ -433,22 +448,56 @@ def user_for_email(email: str) -> str | None:
     return row["username"] if row else None
 
 
-def email_for_username(username: str) -> str | None:
-    """The allowlist email for a signed-in username, for display in the UI."""
-    with connect() as connection:
-        row = _one(
-            connection,
-            "SELECT email FROM users WHERE username = %s",
-            (username,),
-        )
-    return row["email"] if row and row["email"] else None
-
-
 def role_for_username(username: str) -> str | None:
     """The app role of a signed-in username, or None if the user no longer exists."""
     with connect() as connection:
         row = _one(connection, "SELECT role FROM users WHERE username = %s", (username,))
     return row["role"] if row else None
+
+
+# --- Profile ---------------------------------------------------------------
+# A user's own details: the email they sign in with (fixed), the Google photo
+# (refreshed on every sign-in), and a nickname shown instead of the email.
+
+
+def account_for_username(username: str) -> dict[str, Any] | None:
+    """What the header needs about the signed-in user, or None if they no longer exist."""
+    with connect() as connection:
+        row = _one(
+            connection,
+            "SELECT email, nickname, picture_url, role FROM users WHERE username = %s",
+            (username,),
+        )
+    if row is None:
+        return None
+    return {
+        "email": row["email"],
+        "nickname": row["nickname"],
+        "pictureUrl": row["picture_url"],
+        "role": row["role"],
+    }
+
+
+def set_picture_url(username: str, picture_url: str | None) -> None:
+    with connect() as connection:
+        _exec(
+            connection,
+            "UPDATE users SET picture_url = %s WHERE username = %s",
+            (picture_url, username),
+        )
+
+
+def get_profile(username: str) -> dict[str, Any]:
+    account = account_for_username(username)
+    if account is None:
+        raise ValueError("User not found")
+    return {**account, "boards": list_boards(username)}
+
+
+def set_nickname(username: str, nickname: str | None) -> dict[str, Any]:
+    with connect() as connection:
+        _exec(connection, "UPDATE users SET nickname = %s WHERE username = %s", (nickname, username))
+    return get_profile(username)
 
 
 def create_allowlisted_user(user_id: str, email: str, role: str = "user") -> None:
@@ -625,7 +674,8 @@ def list_boards(username: str) -> list[dict[str, Any]]:
             f"""
             SELECT boards.id, boards.title, boards.position,
                 boards.user_id = users.id AS is_owner,
-                COALESCE(owners.email, owners.username) AS owner_email
+                COALESCE(owners.email, owners.username) AS owner_email,
+                owners.nickname AS owner_nickname
             FROM boards
             JOIN users ON users.username = %s
             JOIN users AS owners ON owners.id = boards.user_id
@@ -641,6 +691,7 @@ def list_boards(username: str) -> list[dict[str, Any]]:
             "position": b["position"],
             "isOwner": bool(b["is_owner"]),
             "ownerEmail": b["owner_email"],
+            "ownerNickname": b["owner_nickname"],
         }
         for b in boards
     ]
@@ -716,12 +767,12 @@ def _board_members(connection: Connection, board_id: str) -> list[dict[str, Any]
     rows = _all(
         connection,
         """
-        SELECT users.id, COALESCE(users.email, users.username) AS email,
+        SELECT users.id, COALESCE(users.email, users.username) AS email, users.nickname,
             1 AS is_owner, boards.created_at AS since
         FROM boards JOIN users ON users.id = boards.user_id
         WHERE boards.id = %s
         UNION ALL
-        SELECT users.id, COALESCE(users.email, users.username) AS email,
+        SELECT users.id, COALESCE(users.email, users.username) AS email, users.nickname,
             0 AS is_owner, board_shares.created_at AS since
         FROM board_shares JOIN users ON users.id = board_shares.user_id
         WHERE board_shares.board_id = %s
@@ -730,7 +781,12 @@ def _board_members(connection: Connection, board_id: str) -> list[dict[str, Any]
         (board_id, board_id),
     )
     return [
-        {"id": row["id"], "email": row["email"], "isOwner": bool(row["is_owner"])}
+        {
+            "id": row["id"],
+            "email": row["email"],
+            "nickname": row["nickname"],
+            "isOwner": bool(row["is_owner"]),
+        }
         for row in rows
     ]
 
@@ -899,7 +955,8 @@ def _read_board(connection: Connection, board_id: str) -> dict[str, Any]:
         connection,
         """
         SELECT cards.id, cards.title, cards.details, cards.created_at,
-            COALESCE(creators.email, creators.username) AS created_by
+            COALESCE(creators.email, creators.username) AS created_by,
+            creators.nickname AS created_by_nickname
         FROM cards
         LEFT JOIN users AS creators ON creators.id = cards.created_by
         WHERE cards.board_id = %s AND cards.completed_at IS NULL
@@ -979,6 +1036,7 @@ def _read_board(connection: Connection, board_id: str) -> dict[str, Any]:
                 "details": card["details"] or "",
                 # The creator's email; None once that user is deleted.
                 "createdBy": card["created_by"],
+                "createdByNickname": card["created_by_nickname"],
                 "createdAt": iso_utc(card["created_at"]),
                 "labelIds": label_ids_by_card[card["id"]],
                 "messageCount": message_count_by_card.get(card["id"], 0),
@@ -1176,7 +1234,8 @@ def _card_messages(connection: Connection, card_id: str, user_id: str) -> list[d
         """
         SELECT card_messages.id, card_messages.user_id, card_messages.body,
             card_messages.created_at, card_messages.edited_at,
-            COALESCE(authors.email, authors.username) AS author
+            COALESCE(authors.email, authors.username) AS author,
+            authors.nickname AS author_nickname
         FROM card_messages
         LEFT JOIN users AS authors ON authors.id = card_messages.user_id
         WHERE card_messages.card_id = %s
@@ -1189,6 +1248,7 @@ def _card_messages(connection: Connection, card_id: str, user_id: str) -> list[d
             "id": row["id"],
             # The author's email; None once that user is deleted.
             "author": row["author"],
+            "authorNickname": row["author_nickname"],
             "mine": row["user_id"] == user_id,
             "body": row["body"],
             "createdAt": iso_utc(row["created_at"]),
@@ -1287,7 +1347,8 @@ def _card_attachments(
         """
         SELECT card_attachments.id, card_attachments.user_id, card_attachments.filename,
             card_attachments.content_type, card_attachments.size, card_attachments.created_at,
-            COALESCE(uploaders.email, uploaders.username) AS uploader
+            COALESCE(uploaders.email, uploaders.username) AS uploader,
+            uploaders.nickname AS uploader_nickname
         FROM card_attachments
         LEFT JOIN users AS uploaders ON uploaders.id = card_attachments.user_id
         WHERE card_attachments.card_id = %s
@@ -1303,6 +1364,7 @@ def _card_attachments(
             "size": row["size"],
             # The uploader's email; None once that user is deleted.
             "uploader": row["uploader"],
+            "uploaderNickname": row["uploader_nickname"],
             "mine": row["user_id"] == user_id,
             "canDelete": is_owner or row["user_id"] == user_id,
             "createdAt": iso_utc(row["created_at"]),

@@ -25,7 +25,11 @@ def fake_database(monkeypatch: pytest.MonkeyPatch) -> dict[str, list]:
         return "friend@example.com"
 
     monkeypatch.setattr(main.database, "role_for_username", ROLES.get)
-    monkeypatch.setattr(main.database, "email_for_username", lambda username: username)
+    monkeypatch.setattr(
+        main.database,
+        "account_for_username",
+        lambda username: {"email": username, "nickname": None, "pictureUrl": None, "role": ROLES.get(username)},
+    )
     monkeypatch.setattr(main.database, "list_users", lambda: [])
     monkeypatch.setattr(
         main.database,
@@ -108,3 +112,40 @@ def test_deleting_a_user_signs_them_out_everywhere() -> None:
     assert "friend-token" not in sessions
     assert "friend-token-2" not in sessions
     assert sessions == {"owner-token": "owner@example.com"}
+
+
+def test_the_session_carries_the_header_details() -> None:
+    sign_in_as("owner-token")
+    assert client.get("/api/auth/session").json() == {
+        "username": "owner@example.com",
+        "email": "owner@example.com",
+        "nickname": None,
+        "pictureUrl": None,
+        "role": "admin",
+    }
+
+
+@pytest.mark.parametrize(
+    ("picture", "kept"),
+    [
+        ("https://lh3.googleusercontent.com/a/photo=s96-c", True),
+        ("http://lh3.googleusercontent.com/a/photo", False),
+        ("javascript:alert(1)", False),
+        ("https://example.com/" + "x" * 1024, False),
+        (None, False),
+    ],
+    ids=["google", "http", "javascript", "too-long", "none"],
+)
+def test_only_an_https_google_photo_is_kept(picture: str | None, kept: bool) -> None:
+    assert main.google_picture_url({"picture": picture}) == (picture if kept else None)
+
+
+def test_a_nickname_over_32_characters_is_rejected() -> None:
+    sign_in_as("friend-token")
+    assert client.patch("/api/profile", json={"nickname": "x" * 33}).status_code == 422
+
+
+def test_a_nickname_must_be_printable() -> None:
+    sign_in_as("friend-token")
+    response = client.patch("/api/profile", json={"nickname": "Gerry\u0007"})
+    assert response.status_code == 422

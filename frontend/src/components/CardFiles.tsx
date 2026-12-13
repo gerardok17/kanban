@@ -3,6 +3,7 @@
 import { useEffect, useEffectEvent, useRef, useState, type DragEvent } from 'react'
 import { createPortal } from 'react-dom'
 import clsx from 'clsx'
+import { PersonName } from '@/components/PersonName'
 import { formatDateTime } from '@/lib/dates'
 import {
   ATTACHMENT_ACCEPT,
@@ -309,11 +310,7 @@ export const CardFiles = ({ cardId, source, active, onCountChange }: CardFilesPr
                   </p>
                   <p className='truncate text-[11px] text-[var(--gray-text)]'>
                     {formatFileSize(file.size)} ·{' '}
-                    {file.uploader ? (
-                      <span title={file.uploader}>{file.uploader.split('@')[0]}</span>
-                    ) : (
-                      'a deleted user'
-                    )}
+                    <PersonName email={file.uploader} nickname={file.uploaderNickname} />
                   </p>
                   <p className='text-[11px] text-[var(--gray-text)]'>{formatDateTime(file.createdAt)}</p>
                   {confirmingDeleteId === file.id ? (

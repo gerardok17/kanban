@@ -1,14 +1,17 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { Avatar } from '@/components/Avatar'
 import { BoardsView } from '@/components/BoardsView'
 import { DashboardView } from '@/components/DashboardView'
+import { ProfileView } from '@/components/ProfileView'
 import { UsersView } from '@/components/UsersView'
 import { getSession, type Role } from '@/lib/api'
+import { displayName } from '@/lib/people'
 
 const logo = './mission-board-logo.png'
 
-type View = 'home' | 'users' | 'boards'
+type View = 'home' | 'users' | 'boards' | 'profile'
 
 type AppShellProps = {
   onLogout?: () => void
@@ -18,7 +21,11 @@ type AppShellProps = {
 export const AppShell = ({ onLogout, remote = false }: AppShellProps) => {
   const [view, setView] = useState<View>('boards')
   const [email, setEmail] = useState('')
+  const [nickname, setNickname] = useState<string | null>(null)
+  const [pictureUrl, setPictureUrl] = useState<string | null>(null)
   const [role, setRole] = useState<Role | null>(null)
+  // A board picked on the Profile page, opened when the Boards view mounts.
+  const [boardToOpen, setBoardToOpen] = useState<string | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
 
@@ -29,6 +36,8 @@ export const AppShell = ({ onLogout, remote = false }: AppShellProps) => {
     getSession()
       .then((session) => {
         setEmail(session.email ?? session.username)
+        setNickname(session.nickname)
+        setPictureUrl(session.pictureUrl)
         setRole(session.role)
       })
       .catch(() => {})
@@ -37,6 +46,12 @@ export const AppShell = ({ onLogout, remote = false }: AppShellProps) => {
   // User administration is for admins only (the API enforces it too). The demo
   // mode has no session and keeps showing the page, as before.
   const isAdmin = !remote || role === 'admin'
+  const name = email ? displayName(email, nickname) : ''
+
+  const openView = (next: View) => {
+    setView(next)
+    setMenuOpen(false)
+  }
 
   // Close the account menu on an outside click or Escape.
   useEffect(() => {
@@ -76,7 +91,10 @@ export const AppShell = ({ onLogout, remote = false }: AppShellProps) => {
           <div className='admin-banner-nav'>
             <button
               type='button'
-              onClick={() => setView('boards')}
+              onClick={() => {
+                setBoardToOpen(null)
+                setView('boards')
+              }}
               className={`admin-banner-link ${view === 'boards' ? 'active' : ''}`}
             >
               Boards
@@ -86,12 +104,17 @@ export const AppShell = ({ onLogout, remote = false }: AppShellProps) => {
                 type='button'
                 onClick={() => setMenuOpen((open) => !open)}
                 className={`admin-banner-usermenu-trigger ${
-                  view === 'users' || menuOpen ? 'active' : ''
+                  view === 'users' || view === 'profile' || menuOpen ? 'active' : ''
                 }`}
                 aria-haspopup='menu'
                 aria-expanded={menuOpen}
                 aria-label='Account menu'
               >
+                {/* Your photo (or initials) once the session is known; the
+                    people icon in the demo, which has no session. */}
+                {name ? (
+                  <Avatar name={name} pictureUrl={pictureUrl} className='h-8 w-8 text-xs' />
+                ) : (
                 <svg
                   width='22'
                   height='22'
@@ -108,6 +131,7 @@ export const AppShell = ({ onLogout, remote = false }: AppShellProps) => {
                   <path d='M22 21v-2a4 4 0 0 0-3-3.87' />
                   <path d='M16 3.13a4 4 0 0 1 0 7.75' />
                 </svg>
+                )}
               </button>
               {menuOpen ? (
                 <div className='admin-banner-usermenu-dropdown' role='menu'>
@@ -116,14 +140,19 @@ export const AppShell = ({ onLogout, remote = false }: AppShellProps) => {
                       type='button'
                       role='menuitem'
                       className='admin-banner-usermenu-item'
-                      onClick={() => {
-                        setView('users')
-                        setMenuOpen(false)
-                      }}
+                      onClick={() => openView('users')}
                     >
                       Users
                     </button>
                   ) : null}
+                  <button
+                    type='button'
+                    role='menuitem'
+                    className='admin-banner-usermenu-item'
+                    onClick={() => openView('profile')}
+                  >
+                    Profile
+                  </button>
                   {onLogout ? (
                     <button
                       type='button'
@@ -134,7 +163,7 @@ export const AppShell = ({ onLogout, remote = false }: AppShellProps) => {
                         onLogout()
                       }}
                     >
-                      Log out{email ? ` (${email})` : ''}
+                      Log out{name ? ` (${name})` : ''}
                     </button>
                   ) : null}
                 </div>
@@ -157,8 +186,21 @@ export const AppShell = ({ onLogout, remote = false }: AppShellProps) => {
           </main>
         ) : null}
 
+        {view === 'profile' ? (
+          <main className='mx-auto max-w-3xl px-6 pb-16 pt-10'>
+            <ProfileView
+              remote={remote}
+              onOpenBoard={(boardId) => {
+                setBoardToOpen(boardId)
+                setView('boards')
+              }}
+              onSaved={(profile) => setNickname(profile.nickname)}
+            />
+          </main>
+        ) : null}
+
         {view === 'boards' ? (
-          <BoardsView onLogout={onLogout} remote={remote} />
+          <BoardsView onLogout={onLogout} remote={remote} initialBoardId={boardToOpen} />
         ) : null}
       </div>
     </div>

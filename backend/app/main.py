@@ -56,8 +56,9 @@ if google_enabled:
         client_id=GOOGLE_CLIENT_ID,
         client_secret=GOOGLE_CLIENT_SECRET,
         server_metadata_url="https://accounts.google.com/.well-known/openid-configuration",
-        # Only the email: it is all the app keeps, and the login page says so.
-        client_kwargs={"scope": "openid email"},
+        # The email signs you in; `profile` adds the photo shown on your profile
+        # and in the header. The login page says what is kept.
+        client_kwargs={"scope": "openid email profile"},
     )
 
 
@@ -160,10 +161,13 @@ def revoke_sessions(username: str) -> None:
 @app.get("/api/auth/session")
 def get_session(session: str | None = Cookie(default=None)) -> dict[str, str | None]:
     username = require_session(session)
+    account = database.account_for_username(username) or {}
     return {
         "username": username,
-        "email": database.email_for_username(username),
-        "role": database.role_for_username(username),
+        "email": account.get("email"),
+        "nickname": account.get("nickname"),
+        "pictureUrl": account.get("pictureUrl"),
+        "role": account.get("role"),
     }
 
 
@@ -181,6 +185,15 @@ async def google_login(request: Request):
         raise HTTPException(status_code=503, detail="Google sign-in is not configured")
     redirect_uri = GOOGLE_REDIRECT_URI or str(request.url_for("google_callback"))
     return await oauth.google.authorize_redirect(request, redirect_uri)
+
+
+def google_picture_url(userinfo: dict) -> str | None:
+    """The Google profile photo URL, kept only if it is an https URL that fits
+    the column; anything else means no photo (the app shows initials)."""
+    picture = userinfo.get("picture")
+    if isinstance(picture, str) and picture.startswith("https://") and len(picture) <= 1024:
+        return picture
+    return None
 
 
 @app.get("/api/auth/google/callback", name="google_callback")
@@ -201,6 +214,8 @@ async def google_callback(request: Request):
     username = database.user_for_email(email)
     if username is None:
         return RedirectResponse(url="/?auth_error=not_allowed", status_code=status.HTTP_303_SEE_OTHER)
+    # Refresh the profile photo on every sign-in, so a new Google photo shows up.
+    database.set_picture_url(username, google_picture_url(userinfo))
     session_token = token_urlsafe(32)
     sessions[session_token] = username
     response = RedirectResponse(url="/", status_code=status.HTTP_303_SEE_OTHER)
@@ -553,6 +568,37 @@ def complete_board_card(
     except ValueError as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
     return database.get_board(username, board_id)
+
+
+# Profile: your own email (fixed), Google photo, nickname, and the boards you
+# can open with your role on each. Only the nickname can be changed here.
+NICKNAME_MAX_LENGTH = 32
+
+
+class NicknameRequest(BaseModel):
+    # Empty (or only spaces) clears it, and the app shows the email again.
+    nickname: str = Field(max_length=NICKNAME_MAX_LENGTH)
+
+
+@app.get("/api/profile")
+def get_profile(session: str | None = Cookie(default=None)) -> dict:
+    username = require_session(session)
+    try:
+        return database.get_profile(username)
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+
+
+@app.patch("/api/profile")
+def update_profile(payload: NicknameRequest, session: str | None = Cookie(default=None)) -> dict:
+    username = require_session(session)
+    nickname = payload.nickname.strip()
+    if not nickname.isprintable():
+        raise HTTPException(status_code=422, detail="The nickname has characters that cannot be shown")
+    try:
+        return database.set_nickname(username, nickname or None)
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
 
 
 # Messages: everyone who can open the board posts on its cards; only a message's

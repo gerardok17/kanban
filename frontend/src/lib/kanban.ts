@@ -7,6 +7,8 @@ export type Card = {
   // Set by the server (demo cards have neither): the creator's email, null once
   // that user is deleted, and when the card was created.
   createdBy?: string | null;
+  // The creator's nickname, when they set one.
+  createdByNickname?: string | null;
   createdAt?: string;
   labelIds?: string[];
   // How many messages the card's thread has.

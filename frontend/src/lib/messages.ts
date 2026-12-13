@@ -6,6 +6,8 @@ import { createId } from '@/lib/kanban'
 export type CardMessage = {
   id: string
   author: string | null
+  // The author's nickname, when they set one.
+  authorNickname?: string | null
   mine: boolean
   body: string
   createdAt: string

@@ -1,0 +1,207 @@
+'use client'
+
+import { useEffect, useState, type FormEvent } from 'react'
+import { Avatar } from '@/components/Avatar'
+import { Counter } from '@/components/Counter'
+import { getProfile, updateNickname, type Profile } from '@/lib/api'
+import { displayName } from '@/lib/people'
+
+export const NICKNAME_MAX_LENGTH = 32
+
+// The demo has no session: a stand-in profile, kept in memory.
+const demoProfile: Profile = {
+  email: 'demo@mission-board.local',
+  nickname: null,
+  pictureUrl: null,
+  role: 'admin',
+  boards: [
+    {
+      id: 'demo',
+      title: 'Demo board',
+      position: 0,
+      isOwner: true,
+      ownerEmail: 'demo@mission-board.local',
+      ownerNickname: null,
+    },
+  ],
+}
+
+type ProfileViewProps = {
+  remote?: boolean
+  // Open one of the listed boards.
+  onOpenBoard: (boardId: string) => void
+  // After a save, so the header shows the new nickname.
+  onSaved?: (profile: Profile) => void
+}
+
+const chipClass =
+  'rounded-full bg-[var(--surface)] px-2 py-0.5 text-xs font-semibold text-[var(--gray-text)]'
+const fieldClass =
+  'w-full rounded-xl border border-[var(--stroke)] bg-white px-3 py-2 text-sm text-[var(--navy-dark)] outline-none transition focus:border-[var(--primary-blue)]'
+
+// The signed-in user's own page: email (fixed), Google photo, nickname (the one
+// thing to change here), and the boards they can open with their role on each.
+export const ProfileView = ({ remote = false, onOpenBoard, onSaved }: ProfileViewProps) => {
+  const [profile, setProfile] = useState<Profile | null>(remote ? null : demoProfile)
+  const [nickname, setNickname] = useState('')
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [saved, setSaved] = useState(false)
+
+  useEffect(() => {
+    if (!remote) {
+      return
+    }
+    getProfile()
+      .then((loaded) => {
+        setProfile(loaded)
+        setNickname(loaded.nickname ?? '')
+      })
+      .catch(() => setError('Unable to load your profile.'))
+  }, [remote])
+
+  if (!profile) {
+    return (
+      <div className='admin-page'>
+        <h1>Profile</h1>
+        {error ? (
+          <p role='alert' className='text-sm font-semibold text-[var(--accent-red)]'>
+            {error}
+          </p>
+        ) : (
+          <p>Loading...</p>
+        )}
+      </div>
+    )
+  }
+
+  const trimmed = nickname.trim()
+  const changed = trimmed !== (profile.nickname ?? '')
+  const canSave = changed && nickname.length <= NICKNAME_MAX_LENGTH && !saving
+  const name = displayName(profile.email, profile.nickname)
+
+  const save = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!canSave) {
+      return
+    }
+    setSaving(true)
+    try {
+      const next = remote
+        ? await updateNickname(trimmed)
+        : { ...profile, nickname: trimmed || null }
+      setProfile(next)
+      setNickname(next.nickname ?? '')
+      setError('')
+      setSaved(true)
+      onSaved?.(next)
+    } catch {
+      setError('Unable to save your nickname. Please try again.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className='space-y-6'>
+      <section className='admin-page'>
+        <h1>Profile</h1>
+        <div className='flex flex-wrap items-center gap-4'>
+          <Avatar name={name} pictureUrl={profile.pictureUrl} className='h-20 w-20 text-2xl' />
+          <div className='min-w-0'>
+            <p className='!text-xl font-display font-semibold break-words !text-[var(--navy-dark)]'>{name}</p>
+            <p className='!text-sm break-all'>{profile.email}</p>
+            {profile.role ? (
+              <span className={`${chipClass} mt-1 inline-block`}>
+                {profile.role === 'admin' ? 'Admin' : 'User'}
+              </span>
+            ) : null}
+          </div>
+        </div>
+        {profile.pictureUrl ? null : (
+          <p className='mt-3 !text-xs'>Your Google photo shows here once Google shares one at sign-in.</p>
+        )}
+
+        <form onSubmit={(event) => void save(event)} className='mt-6 grid max-w-md gap-4'>
+          <label className='grid gap-1 text-sm font-semibold text-[var(--navy-dark)]'>
+            Email
+            <input value={profile.email ?? ''} readOnly disabled className={`${fieldClass} disabled:bg-black/5 disabled:text-[var(--gray-text)]`} />
+            <span className='text-xs font-normal text-[var(--gray-text)]'>
+              The Google account you sign in with. It cannot be changed.
+            </span>
+          </label>
+          <label className='grid gap-1 text-sm font-semibold text-[var(--navy-dark)]'>
+            Nickname
+            <input
+              value={nickname}
+              onChange={(event) => {
+                setNickname(event.target.value)
+                setSaved(false)
+              }}
+              maxLength={NICKNAME_MAX_LENGTH}
+              placeholder={profile.email?.split('@')[0] ?? ''}
+              className={fieldClass}
+            />
+            <span className='flex items-start justify-between gap-3 text-xs font-normal text-[var(--gray-text)]'>
+              <span>Shown instead of your email across Mission Board. Leave it empty to show your email.</span>
+              <Counter length={nickname.length} max={NICKNAME_MAX_LENGTH} />
+            </span>
+          </label>
+          <div className='flex items-center gap-3'>
+            <button
+              type='submit'
+              disabled={!canSave}
+              className='rounded-full bg-[var(--secondary-purple)] px-4 py-2 text-xs font-semibold uppercase tracking-wide text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40'
+            >
+              Save
+            </button>
+            {saved ? <span role='status' className='text-xs font-semibold text-[var(--accent-green)]'>Saved.</span> : null}
+            {error ? (
+              <span role='alert' className='text-xs font-semibold text-[var(--accent-red)]'>
+                {error}
+              </span>
+            ) : null}
+          </div>
+        </form>
+      </section>
+
+      <section className='admin-page'>
+        <h1>Your boards</h1>
+        <table className='users-table'>
+          <thead>
+            <tr>
+              <th>Board</th>
+              <th>Role</th>
+              <th>Owner</th>
+            </tr>
+          </thead>
+          <tbody>
+            {profile.boards.map((board) => (
+              <tr key={board.id}>
+                <td>
+                  <button
+                    type='button'
+                    onClick={() => onOpenBoard(board.id)}
+                    className='text-left font-semibold text-[var(--primary-blue)] underline-offset-2 hover:underline'
+                  >
+                    {board.title}
+                  </button>
+                </td>
+                <td>
+                  <span className={chipClass}>{board.isOwner ? 'Owner' : 'Member'}</span>
+                </td>
+                <td className='text-sm'>
+                  {board.isOwner ? (
+                    'You'
+                  ) : (
+                    <span title={board.ownerEmail}>{displayName(board.ownerEmail, board.ownerNickname)}</span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+    </div>
+  )
+}

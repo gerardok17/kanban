@@ -16,7 +16,9 @@ collections, with `column.cardIds` preserving card order.
 
 - `users`: `id` primary key, unique `username` (mirrors the email), unique `email`
   (the Google sign-in allowlist key), nullable `password_hash` (unused since sign-in
-  became Google-only), `role` (`admin` or `user`, default `user`), and `created_at`.
+  became Google-only), `role` (`admin` or `user`, default `user`), `created_at`,
+  nullable `nickname` (at most 32 characters; shown instead of the email once set),
+  and nullable `picture_url` (the Google profile photo, refreshed on every sign-in).
 - `boards`: `id` primary key, `user_id` foreign key to `users`, `title`,
   `position`, `created_at`, and `updated_at`. There is no unique constraint on
   `user_id` — a user can own multiple boards.
@@ -72,7 +74,8 @@ Migrations are additive, recorded in `schema_migrations`, and applied in order
 before serving requests: `1` the base schema, `2` `cards.completed_at`, `3`
 `users.email` with a nullable `password_hash` (Google sign-in), `4` `users.role`,
 `5` `board_shares`, `6` `cards.created_by`, `7` `labels` with `card_labels`, and
-`8` `card_messages`, and `9` `card_attachments`.
+`8` `card_messages`, `9` `card_attachments`, and `10` `users.nickname` with
+`users.picture_url`.
 Migration 6 credits existing cards to their board's owner, once; afterwards a `NULL`
 creator means a deleted user.
 
@@ -136,6 +139,13 @@ shape as `GET /api/board`.
   edit or delete one (`403` for someone else's message). Each returns the refreshed
   thread: `[{ "id", "author", "mine", "body", "createdAt", "editedAt" }]`, where
   `author` is the email (`null` once deleted) and `mine` marks the caller's own.
+- `GET /api/profile` returns the caller's `email`, `nickname`, `pictureUrl`, `role`,
+  and `boards` (as in `GET /api/boards`). `PATCH /api/profile` accepts
+  `{ "nickname": "..." }`: trimmed, at most 32 characters, printable; empty clears
+  it. `GET /api/auth/session` carries `nickname` and `pictureUrl` too.
+- Wherever a person's email is returned, their nickname comes with it:
+  `createdByNickname` on cards, `authorNickname` on messages, `uploaderNickname`
+  on files, `nickname` on board members and users, and `ownerNickname` on boards.
 - Every card in the board carries `attachmentCount`. Its files are read and changed
   through `/api/board/cards/{card_id}/attachments`: `GET` lists them oldest first,
   `POST` uploads one as multipart field `file` (`413` over 10 MB, `415` for another

@@ -128,6 +128,20 @@ describe('CardDialog', () => {
     expect(screen.getByText(/^Created by/)).toHaveTextContent('Created by alex @ Sept 17th 09:17.')
   })
 
+  it("names the creator by their nickname once they set one", () => {
+    render(
+      <CardDialog
+        {...board}
+        initialMode='view'
+        card={{ ...createdCard, createdByNickname: 'Pathfinder' }}
+        onSave={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    )
+    expect(screen.getByText(/^Created by/)).toHaveTextContent('Created by Pathfinder @ Sept 17th 09:17.')
+    expect(screen.getByText('Pathfinder')).toHaveAttribute('title', 'alex@example.com')
+  })
+
   it('names a deleted creator, and shows no creator for a new card', () => {
     const { unmount } = render(
       <CardDialog

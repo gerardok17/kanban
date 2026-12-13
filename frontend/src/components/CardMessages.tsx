@@ -11,6 +11,7 @@ import {
 import clsx from 'clsx'
 import { Counter } from '@/components/Counter'
 import { MarkdownContent } from '@/components/MarkdownContent'
+import { PersonName } from '@/components/PersonName'
 import { CARD_MESSAGE_MAX_LENGTH } from '@/lib/cardEditor'
 import { formatDateTime } from '@/lib/dates'
 import type { CardMessage, MessagesSource } from '@/lib/messages'
@@ -164,13 +165,11 @@ export const CardMessages = ({ cardId, source, onCountChange, onDirtyChange }: C
           >
             <div className='flex flex-wrap items-center justify-between gap-x-2 gap-y-1'>
               <p className='text-xs text-[var(--gray-text)]'>
-                {message.author ? (
-                  <span title={message.author} className='font-semibold text-[var(--navy-dark)]'>
-                    {message.author.split('@')[0]}
-                  </span>
-                ) : (
-                  'a deleted user'
-                )}{' '}
+                <PersonName
+                  email={message.author}
+                  nickname={message.authorNickname}
+                  className='font-semibold text-[var(--navy-dark)]'
+                />{' '}
                 @ {formatDateTime(message.createdAt)}
                 {message.editedAt ? (
                   <span title={`Edited ${formatDateTime(message.editedAt)}`}> · edited</span>
