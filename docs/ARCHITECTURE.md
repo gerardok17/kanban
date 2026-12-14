@@ -81,6 +81,11 @@ served by a FastAPI backend), started by
   container by name.
 - Runs with the **`unless-stopped`** restart policy, so it comes back on its own
   after hyperion reboots. Docker and `cloudflared` are enabled at boot too.
+- Serves the static export with cache headers that survive a redeploy: files
+  under `_next/static/` carry the build hash in their names and are cached as
+  `immutable`; every other file, `index.html` above all, is sent with
+  `no-cache`, so browsers revalidate it and never ask for hashed files an older
+  build had.
 
 ### 4. The database — shared MariaDB
 

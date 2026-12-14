@@ -762,5 +762,23 @@ def delete_card_attachment(
         raise HTTPException(status_code=404, detail=str(error)) from error
 
 
+class FrontendFiles(StaticFiles):
+    """Serves the static export with cache headers that survive a redeploy.
+
+    Files under _next/static/ have the build hash in their names, so browsers may
+    keep them for good. Everything else (index.html above all) keeps its name
+    across builds, so browsers must revalidate it; otherwise a cached page asks
+    for hashed files the new build no longer has.
+    """
+
+    async def get_response(self, path: str, scope) -> Response:
+        response = await super().get_response(path, scope)
+        if path.startswith("_next/static/"):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        else:
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 frontend_directory = Path(__file__).resolve().parents[2] / "frontend"
-app.mount("/", StaticFiles(directory=frontend_directory, html=True), name="frontend")
+app.mount("/", FrontendFiles(directory=frontend_directory, html=True), name="frontend")
