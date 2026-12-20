@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { CardDialog } from '@/components/CardDialog'
 import { CARD_TITLE_MAX_LENGTH } from '@/lib/cardEditor'
@@ -52,7 +52,7 @@ describe('CardDialog', () => {
     await userEvent.type(screen.getByLabelText('Card title'), '  Trimmed  ')
     await userEvent.keyboard('{Control>}{Enter}{/Control}')
 
-    expect(onSave).toHaveBeenCalledWith('Trimmed', '', 'col-backlog', [])
+    expect(onSave).toHaveBeenCalledWith('Trimmed', '', 'col-backlog', [], null)
     expect(onClose).toHaveBeenCalled()
   })
 
@@ -70,7 +70,7 @@ describe('CardDialog', () => {
     await userEvent.type(screen.getByLabelText('Card title'), 'New')
     await userEvent.selectOptions(select, 'In Progress')
     await userEvent.click(screen.getByRole('button', { name: 'Add card' }))
-    expect(onSave).toHaveBeenCalledWith('New', '', 'col-progress', [])
+    expect(onSave).toHaveBeenCalledWith('New', '', 'col-progress', [], null)
   })
 
   it('asks before discarding a status change', async () => {
@@ -179,7 +179,7 @@ describe('CardDialog', () => {
     expect(onSave).toHaveBeenCalledWith('Existing card', expect.any(String), 'col-backlog', [
       'label-bug',
       'label-feature',
-    ])
+    ], null)
   })
 
   it("shows the card's labels, read-only, in view mode", () => {
@@ -218,5 +218,54 @@ describe('CardDialog', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     await userEvent.click(screen.getByRole('button', { name: 'Discard' }))
     expect(onClose).toHaveBeenCalled()
+  })
+
+  it('sets an optional target date, counts it as a change, and saves it', async () => {
+    const onSave = vi.fn()
+    render(<CardDialog {...board} initialMode='edit' card={card} onSave={onSave} onClose={vi.fn()} />)
+    expect(screen.queryByRole('button', { name: 'Clear target date' })).not.toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Target date'), { target: { value: '2027-01-29' } })
+    await userEvent.keyboard('{Escape}')
+    expect(screen.getByText('Discard changes?')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Keep editing' }))
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(onSave).toHaveBeenCalledWith('Existing card', expect.any(String), 'col-backlog', [], '2027-01-29')
+  })
+
+  it('clears a target date, which saves as null', async () => {
+    const onSave = vi.fn()
+    const dated = { ...card, targetDate: '2027-01-29' }
+    render(<CardDialog {...board} initialMode='edit' card={dated} onSave={onSave} onClose={vi.fn()} />)
+    expect(screen.getByLabelText('Target date')).toHaveValue('2027-01-29')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Clear target date' }))
+    expect(screen.getByLabelText('Target date')).toHaveValue('')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(onSave).toHaveBeenCalledWith('Existing card', expect.any(String), 'col-backlog', [], null)
+  })
+
+  it('shows the target date in view mode, red once it has passed', () => {
+    const late = { ...card, targetDate: '2020-01-15' }
+    render(<CardDialog {...board} initialMode='view' card={late} onSave={vi.fn()} onClose={vi.fn()} />)
+    const badge = screen.getByTitle('Target date: Jan 15th, 2020 (overdue)')
+    expect(badge).toHaveAttribute('data-status', 'overdue')
+    expect(badge).toHaveTextContent('Target date Jan 15th, 2020, overdue')
+  })
+
+  it('never shows a card in Done as late', () => {
+    const late = { ...card, targetDate: '2020-01-15' }
+    render(
+      <CardDialog
+        {...board}
+        initialColumnId='col-done'
+        initialMode='view'
+        card={late}
+        onSave={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    )
+    expect(screen.getByTitle('Target date: Jan 15th, 2020')).toHaveAttribute('data-status', 'upcoming')
   })
 })

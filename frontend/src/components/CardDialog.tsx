@@ -11,9 +11,10 @@ import { LabelChips } from '@/components/LabelChip'
 import { MarkdownContent } from '@/components/MarkdownContent'
 import { PersonName } from '@/components/PersonName'
 import { RichTextEditor } from '@/components/RichTextEditor'
+import { TargetDateBadge } from '@/components/TargetDateBadge'
 import { CARD_DETAILS_MAX_LENGTH, CARD_TITLE_MAX_LENGTH } from '@/lib/cardEditor'
 import { formatDateTime } from '@/lib/dates'
-import type { Card, Column } from '@/lib/kanban'
+import { isDoneColumn, type Card, type Column } from '@/lib/kanban'
 import { LABEL_COLORS, labelsOf, type Label } from '@/lib/labels'
 import type { AttachmentsSource } from '@/lib/attachments'
 import type { MessagesSource } from '@/lib/messages'
@@ -32,7 +33,13 @@ type CardDialogProps = {
   initialColumnId: string
   // The board's labels: toggled on the card in create and edit, shown in view.
   labels: Label[]
-  onSave: (title: string, details: string, columnId: string, labelIds: string[]) => void
+  onSave: (
+    title: string,
+    details: string,
+    columnId: string,
+    labelIds: string[],
+    targetDate: string | null,
+  ) => void
   onClose: () => void
   // The card's thread, shown in view mode's Messages tab.
   messages?: MessagesSource
@@ -91,6 +98,9 @@ export const CardDialog = ({
   const [columnId, setColumnId] = useState(initialColumnId)
   const initialLabelIds = labelsOf(labels, card?.labelIds).map((label) => label.id)
   const [labelIds, setLabelIds] = useState(initialLabelIds)
+  // "YYYY-MM-DD", or empty for none (what the date input holds).
+  const initialTargetDate = card?.targetDate ?? ''
+  const [targetDate, setTargetDate] = useState(initialTargetDate)
   // The editor normalises the Markdown it loads; compare against that, not the
   // raw stored text, or opening a card would count as a change.
   const [detailsBaseline, setDetailsBaseline] = useState<string | null>(null)
@@ -104,6 +114,7 @@ export const CardDialog = ({
     isEditing &&
     (title !== initialTitle ||
       columnId !== initialColumnId ||
+      targetDate !== initialTargetDate ||
       labelIds.length !== initialLabelIds.length ||
       labelIds.some((labelId) => !initialLabelIds.includes(labelId)) ||
       (detailsBaseline !== null && details !== detailsBaseline))
@@ -155,7 +166,7 @@ export const CardDialog = ({
   }
 
   const commitSave = () => {
-    onSave(title.trim(), details.trim(), columnId, labelIds)
+    onSave(title.trim(), details.trim(), columnId, labelIds, targetDate || null)
     onClose()
   }
 
@@ -343,18 +354,44 @@ export const CardDialog = ({
                   })}
                 </div>
               ) : null}
-              <select
-                value={columnId}
-                onChange={(event) => setColumnId(event.target.value)}
-                aria-label='Status'
-                className='ml-auto min-w-44 rounded-xl border border-[var(--stroke)] bg-white px-3 py-2 text-sm text-[var(--navy-dark)] outline-none transition focus:border-[var(--primary-blue)]'
-              >
-                {columns.map((column) => (
-                  <option key={column.id} value={column.id}>
-                    {column.title}
-                  </option>
-                ))}
-              </select>
+              <div className='ml-auto flex flex-wrap items-center justify-end gap-2'>
+                {/* Optional; a native date picker, which phones handle well. The
+                    clear button matters on browsers whose picker has none. */}
+                <div className='flex items-center gap-1'>
+                  <input
+                    type='date'
+                    value={targetDate}
+                    onChange={(event) => setTargetDate(event.target.value)}
+                    aria-label='Target date'
+                    title='Target date'
+                    className='rounded-xl border border-[var(--stroke)] bg-white px-3 py-2 text-sm text-[var(--navy-dark)] outline-none transition focus:border-[var(--primary-blue)]'
+                  />
+                  {targetDate ? (
+                    <button
+                      type='button'
+                      onClick={() => setTargetDate('')}
+                      aria-label='Clear target date'
+                      className='rounded-full p-1.5 text-black/50 transition hover:bg-black/5 hover:text-black'
+                    >
+                      <svg viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2' strokeLinecap='round' className='h-3.5 w-3.5' aria-hidden='true'>
+                        <path d='M18 6 6 18M6 6l12 12' />
+                      </svg>
+                    </button>
+                  ) : null}
+                </div>
+                <select
+                  value={columnId}
+                  onChange={(event) => setColumnId(event.target.value)}
+                  aria-label='Status'
+                  className='min-w-44 rounded-xl border border-[var(--stroke)] bg-white px-3 py-2 text-sm text-[var(--navy-dark)] outline-none transition focus:border-[var(--primary-blue)]'
+                >
+                  {columns.map((column) => (
+                    <option key={column.id} value={column.id}>
+                      {column.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
             {tabBar}
             <div hidden={tab !== 'details'}>
@@ -412,7 +449,18 @@ export const CardDialog = ({
                   <p className='text-sm text-black/40'>No description.</p>
                 )}
               </div>
-              <LabelChips labels={labelsOf(labels, card?.labelIds)} />
+              {/* Labels left, target date right, like the edit row. In Done the
+                  date stays but loses its color: a finished card is never late. */}
+              <div className='flex flex-wrap items-center justify-between gap-2'>
+                <LabelChips labels={labelsOf(labels, card?.labelIds)} />
+                {initialTargetDate ? (
+                  <TargetDateBadge
+                    targetDate={initialTargetDate}
+                    finished={isDoneColumn(initialColumnId)}
+                    className='ml-auto'
+                  />
+                ) : null}
+              </div>
             </div>
             {thread}
             {filesPanel}

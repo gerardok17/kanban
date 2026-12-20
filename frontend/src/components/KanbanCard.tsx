@@ -6,6 +6,7 @@ import type { Card } from '@/lib/kanban'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { LabelChips } from '@/components/LabelChip'
 import { MarkdownContent } from '@/components/MarkdownContent'
+import { TargetDateBadge } from '@/components/TargetDateBadge'
 import type { Label } from '@/lib/labels'
 
 type KanbanCardProps = {
@@ -19,6 +20,8 @@ type KanbanCardProps = {
   onViewFiles: (cardId: string) => void
   onEdit: (cardId: string) => void
   onDelete: (cardId: string) => void
+  // False in the Done column: a finished card hides its target date.
+  showTargetDate?: boolean
   // Only cards in the Done column can be completed (archived off the board).
   canComplete?: boolean
   onComplete?: (cardId: string) => void
@@ -32,6 +35,7 @@ export const KanbanCard = ({
   onViewFiles,
   onEdit,
   onDelete,
+  showTargetDate = true,
   canComplete = false,
   onComplete,
 }: KanbanCardProps) => {
@@ -73,7 +77,10 @@ export const KanbanCard = ({
         ) : null}
       </div>
       <LabelChips labels={labels} className='mt-3' />
-      <div className='mt-3 flex items-center justify-between gap-1 border-t border-black/5 pt-3'>
+      {/* Wraps when the column is too narrow for the date plus the actions
+          (a date with its year, file and message counts): the actions move to
+          a second line, right-aligned, instead of spilling out of the card. */}
+      <div className='mt-3 flex flex-wrap items-center justify-between gap-1 gap-y-2 border-t border-black/5 pt-3'>
         <div className='flex items-center gap-1'>
           {canComplete && onComplete ? (
             <button
@@ -98,8 +105,9 @@ export const KanbanCard = ({
               Complete
             </button>
           ) : null}
+          {showTargetDate && card.targetDate ? <TargetDateBadge targetDate={card.targetDate} /> : null}
         </div>
-        <div className='flex items-center gap-1'>
+        <div className='ml-auto flex items-center gap-1'>
         {card.attachmentCount ? (
           <button
             type='button'

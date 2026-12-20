@@ -11,6 +11,8 @@ export type Card = {
   createdByNickname?: string | null;
   createdAt?: string;
   labelIds?: string[];
+  // The day the card should be done by, "YYYY-MM-DD"; null or absent for none.
+  targetDate?: string | null;
   // How many messages the card's thread has.
   messageCount?: number;
   // How many files are attached to the card.

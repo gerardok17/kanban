@@ -270,6 +270,41 @@ def test_editing_a_card_can_change_its_status() -> None:
     assert column_titles(board, progress) == ["Second", "First, moved"]
 
 
+def target_dates(board: dict) -> dict[str, str | None]:
+    return {card["title"]: card["targetDate"] for card in board["cards"].values()}
+
+
+def test_a_card_has_an_optional_target_date() -> None:
+    owner = make_user("owner")
+    board_id = own_board(owner)
+    backlog = f"{board_id}-col-backlog"
+    client.post("/api/board/cards", json={"columnId": backlog, "title": "Undated"})
+    dated = {"columnId": backlog, "title": "Dated", "targetDate": "2027-01-29"}
+    board = client.post("/api/board/cards", json=dated).json()
+    assert target_dates(board) == {"Undated": None, "Dated": "2027-01-29"}
+    card_id = next(card["id"] for card in board["cards"].values() if card["title"] == "Dated")
+    url = f"/api/board/cards/{card_id}"
+
+    # An edit without targetDate keeps it; a new one replaces it; null clears it.
+    board = client.patch(url, json={"title": "Dated v2"}).json()
+    assert target_dates(board)["Dated v2"] == "2027-01-29"
+    board = client.patch(url, json={"title": "Dated v2", "targetDate": "2027-02-14"}).json()
+    assert target_dates(board)["Dated v2"] == "2027-02-14"
+    board = client.patch(url, json={"title": "Dated v2", "targetDate": None}).json()
+    assert target_dates(board)["Dated v2"] is None
+
+    # Moving the card to Done or completing it keeps the date stored (the UI
+    # only hides it there).
+    client.patch(url, json={"title": "Dated v2", "targetDate": "2027-02-14"})
+    done = f"{board_id}-col-done"
+    board = client.post(f"{url}/move", json={"columnId": done, "position": 0}).json()
+    assert target_dates(board)["Dated v2"] == "2027-02-14"
+    client.post(f"{url}/complete")
+    with database.connect() as connection:
+        row = database._one(connection, "SELECT target_date FROM cards WHERE id = %s", (card_id,))
+    assert row["target_date"].isoformat() == "2027-02-14"
+
+
 def labels_url(board_id: str) -> str:
     return f"/api/boards/{board_id}/labels"
 

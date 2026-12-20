@@ -27,7 +27,9 @@ collections, with `column.cardIds` preserving card order.
 - `cards`: `id` primary key, `board_id` foreign key to `boards`, `title`,
   nullable `details`, nullable `created_by` (foreign key to `users`: who created
   the card, set to `NULL` when that user is deleted so the card stays on its
-  board), `created_at`, `updated_at`, and nullable `completed_at`.
+  board), `created_at`, `updated_at`, nullable `completed_at`, and nullable
+  `target_date` (a `DATE`: the day the card should be done by, with no time or
+  time zone; the browser compares it with the viewer's local today).
 - `board_shares`: `board_id` and `user_id` (composite primary key, both foreign
   keys, cascading), and `created_at`. The users a board is shared with;
   `boards.user_id` remains its one owner.
@@ -74,8 +76,8 @@ Migrations are additive, recorded in `schema_migrations`, and applied in order
 before serving requests: `1` the base schema, `2` `cards.completed_at`, `3`
 `users.email` with a nullable `password_hash` (Google sign-in), `4` `users.role`,
 `5` `board_shares`, `6` `cards.created_by`, `7` `labels` with `card_labels`, and
-`8` `card_messages`, `9` `card_attachments`, and `10` `users.nickname` with
-`users.picture_url`.
+`8` `card_messages`, `9` `card_attachments`, `10` `users.nickname` with
+`users.picture_url`, and `11` `cards.target_date`.
 Migration 6 credits existing cards to their board's owner, once; afterwards a `NULL`
 creator means a deleted user.
 
@@ -126,11 +128,14 @@ shape as `GET /api/board`.
 
 - `GET /api/board` reads the signed-in user's board.
 - `PATCH /api/board/columns/{column_id}` accepts `{ "title": "..." }`.
-- `POST /api/board/cards` accepts `{ "columnId": "...", "title": "...", "details": "...", "labelIds": [] }`.
+- `POST /api/board/cards` accepts `{ "columnId": "...", "title": "...", "details": "...", "labelIds": [], "targetDate": "YYYY-MM-DD" }`;
+  `targetDate` is optional (null or left out for none) and must be exactly `YYYY-MM-DD`, a real day,
+  year 1000 or later. Board cards carry `targetDate` (`"YYYY-MM-DD"` or null).
 - `PATCH /api/board/cards/{card_id}` accepts `{ "title": "...", "details": "...", "columnId": "...", "labelIds": [] }`;
   the optional `columnId` is the card's status, and a different column moves the card to its end
   in the same transaction. The optional `labelIds` replaces the card's labels; every id must be a
-  label of the card's board (otherwise `404`, and nothing is saved).
+  label of the card's board (otherwise `404`, and nothing is saved). `targetDate` left out keeps the
+  card's target date, a day replaces it, and `null` clears it (same format rules as on create).
 - `DELETE /api/board/cards/{card_id}` removes a card and normalizes positions.
 - `POST /api/board/cards/{card_id}/move` accepts `{ "columnId": "...", "position": 0 }`.
 - Every card in the board carries `messageCount`. The thread itself is read and

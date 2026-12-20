@@ -192,9 +192,10 @@ export const KanbanBoard = ({
     title: string,
     details: string,
     labelIds: string[],
+    targetDate: string | null,
   ) => {
     if (remote) {
-      void applyRemoteChange(() => addCard(columnId, title, details, labelIds))
+      void applyRemoteChange(() => addCard(columnId, title, details, labelIds, targetDate))
       return
     }
     const id = createId('card')
@@ -202,7 +203,7 @@ export const KanbanBoard = ({
       ...prev,
       cards: {
         ...prev.cards,
-        [id]: { id, title, details: details || 'No details yet.', labelIds },
+        [id]: { id, title, details: details || 'No details yet.', labelIds, targetDate },
       },
       columns: prev.columns.map((column) =>
         column.id === columnId
@@ -218,9 +219,12 @@ export const KanbanBoard = ({
     details: string,
     columnId: string,
     labelIds: string[],
+    targetDate: string | null,
   ) => {
     if (remote) {
-      void applyRemoteChange(() => editCard(cardId, title, details, columnId, labelIds))
+      void applyRemoteChange(() =>
+        editCard(cardId, title, details, columnId, labelIds, targetDate),
+      )
       return
     }
     setBoard((prev) => ({
@@ -232,6 +236,7 @@ export const KanbanBoard = ({
           title,
           details: details || 'No details yet.',
           labelIds,
+          targetDate,
         },
       },
       // Like the server: a new status moves the card to the end of that column.
@@ -307,14 +312,15 @@ export const KanbanBoard = ({
     details: string,
     columnId: string,
     labelIds: string[],
+    targetDate: string | null,
   ) => {
     if (!cardDialog) {
       return
     }
     if (cardDialog.mode === 'create') {
-      handleAddCard(columnId, title, details, labelIds)
+      handleAddCard(columnId, title, details, labelIds, targetDate)
     } else {
-      handleEditCard(cardDialog.cardId, title, details, columnId, labelIds)
+      handleEditCard(cardDialog.cardId, title, details, columnId, labelIds, targetDate)
     }
   }
 
@@ -357,6 +363,7 @@ export const KanbanBoard = ({
               onViewFiles={(cardId) => setCardDialog({ mode: 'view', cardId, tab: 'files' })}
               onEditCard={(cardId) => setCardDialog({ mode: 'edit', cardId })}
               onDeleteCard={handleDeleteCard}
+              isDone={isDoneColumn(column.id)}
               canComplete={remote && isDoneColumn(column.id)}
               onCompleteCard={handleCompleteCard}
             />

@@ -1,5 +1,7 @@
 import os
+import re
 from contextlib import asynccontextmanager
+from datetime import date
 from typing import Literal
 from pathlib import Path
 from secrets import token_urlsafe
@@ -8,7 +10,7 @@ from authlib.integrations.starlette_client import OAuth
 from fastapi import Cookie, FastAPI, File, HTTPException, Request, Response, UploadFile, status
 from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import attachments, database
@@ -73,11 +75,32 @@ CARD_TITLE_MAX_LENGTH = 64
 CARD_DETAILS_MAX_LENGTH = 5000
 
 
+# A target date is a calendar day, exactly "YYYY-MM-DD": no timestamps or
+# times. MariaDB's DATE starts at year 1000, so a mistyped year such as 0202
+# gets a 422 instead of a database error.
+TARGET_DATE_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}")
+TARGET_DATE_MIN = date(1000, 1, 1)
+
+
+def _parse_target_date(value: object) -> date | None:
+    if value is None:
+        return None
+    if not isinstance(value, str) or not TARGET_DATE_PATTERN.fullmatch(value):
+        raise ValueError("Target date must be YYYY-MM-DD")
+    parsed = date.fromisoformat(value)  # rejects impossible days, like Feb 30th
+    if parsed < TARGET_DATE_MIN:
+        raise ValueError("Target date must be in year 1000 or later")
+    return parsed
+
+
 class CardCreateRequest(BaseModel):
     columnId: str
     title: str = Field(max_length=CARD_TITLE_MAX_LENGTH)
     details: str = Field(default="", max_length=CARD_DETAILS_MAX_LENGTH)
     labelIds: list[str] = Field(default_factory=list)
+    targetDate: date | None = None
+
+    check_target_date = field_validator("targetDate", mode="before")(_parse_target_date)
 
 
 class CardUpdateRequest(BaseModel):
@@ -87,6 +110,10 @@ class CardUpdateRequest(BaseModel):
     columnId: str | None = None
     # The card's labels, replacing the ones it has; None leaves them as they are.
     labelIds: list[str] | None = None
+    # Left out keeps the card's target date; null clears it.
+    targetDate: date | None = None
+
+    check_target_date = field_validator("targetDate", mode="before")(_parse_target_date)
 
 
 # A card message is Markdown, like a card's details; the limit counts the markup.
@@ -504,7 +531,13 @@ def add_board_card(
     card_id = token_urlsafe(12)
     try:
         board_id = database.create_card(
-            username, card_id, payload.columnId, title, payload.details.strip(), payload.labelIds
+            username,
+            card_id,
+            payload.columnId,
+            title,
+            payload.details.strip(),
+            payload.labelIds,
+            payload.targetDate,
         )
     except ValueError as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
@@ -523,7 +556,13 @@ def edit_board_card(
         raise HTTPException(status_code=422, detail="Card title is required")
     try:
         board_id = database.update_card(
-            username, card_id, title, payload.details, payload.columnId, payload.labelIds
+            username,
+            card_id,
+            title,
+            payload.details,
+            payload.columnId,
+            payload.labelIds,
+            payload.targetDate if "targetDate" in payload.model_fields_set else database.KEEP,
         )
     except ValueError as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
