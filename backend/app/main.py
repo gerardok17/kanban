@@ -619,6 +619,36 @@ class NicknameRequest(BaseModel):
     nickname: str = Field(max_length=NICKNAME_MAX_LENGTH)
 
 
+# --- SAM's avatar ------------------------------------------------------------
+# SAM's avatar is not in this public repo: it lives in a folder on the host,
+# mounted read-only (a deploy copy from SAM's private store), and is served only
+# to signed-in users. The UI falls back to a generic icon when it is missing.
+SAM_AVATAR_DIR = Path(os.getenv("SAM_AVATAR_DIR", "/app/data/sam-avatar"))
+# The moods there are files; a mood not listed here is a 404, so nothing a
+# client sends ever becomes part of a path.
+SAM_AVATAR_MOODS = ("happy",)
+# Smallest first: the UI draws the avatar at most a few dozen pixels wide.
+SAM_AVATAR_SIZES = ("256", "1024")
+
+
+@app.get("/api/sam/avatar/{mood}")
+def get_sam_avatar(mood: str, session: str | None = Cookie(default=None)) -> FileResponse:
+    require_session(session)
+    if mood not in SAM_AVATAR_MOODS:
+        raise HTTPException(status_code=404, detail="Unknown mood")
+    for size in SAM_AVATAR_SIZES:
+        path = SAM_AVATAR_DIR / f"sam-{mood}-{size}.webp"
+        if path.is_file():
+            # private: kept by the signed-in browser only, never by a shared
+            # cache such as Cloudflare's.
+            return FileResponse(
+                path,
+                media_type="image/webp",
+                headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=86400"},
+            )
+    raise HTTPException(status_code=404, detail="Avatar not found")
+
+
 @app.get("/api/profile")
 def get_profile(session: str | None = Cookie(default=None)) -> dict:
     username = require_session(session)

@@ -28,6 +28,7 @@ flowchart TB
         db[("homelab-db<br/>MariaDB · kanbanpmdb")]
       end
       files[("Card files<br/>~/Development/infra/mission-board/uploads")]
+      avatar[("SAM's avatar<br/>~/Development/infra/mission-board/sam-avatar")]
     end
 
     google["Google OIDC<br/>(email allowlist)"]
@@ -37,6 +38,7 @@ flowchart TB
     cfd -->|"http://localhost:8000"| app
     app -->|"PyMySQL · by container name"| db
     app -->|"bind mount · /app/data/uploads"| files
+    app -->|"read-only mount · /app/data/sam-avatar"| avatar
     app -.->|"OAuth redirect"| google
 ```
 
@@ -101,6 +103,13 @@ their bytes live in a host folder, `~/Development/infra/mission-board/uploads`
 bind-mounts into the container at `/app/data/uploads`. The database keeps only
 their metadata. A backup of Mission Board is therefore the `kanbanpmdb` dump
 **plus** that folder.
+
+SAM's avatar is not in this public repo either. Its `.webp` files are a deploy
+copy from SAM's private store in `~/Development/infra/mission-board/sam-avatar`
+(override with `MISSION_BOARD_SAM_AVATAR_DIR`), which `start-linux.sh` creates
+and mounts **read-only** at `/app/data/sam-avatar`. `GET /api/sam/avatar/{mood}`
+serves them only to signed-in users; an empty folder just shows a generic icon.
+That folder needs no backup: its source of truth is the private store.
 
 ### 5. Authentication — Google OIDC
 

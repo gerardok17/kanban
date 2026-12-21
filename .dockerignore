@@ -6,3 +6,6 @@
 .git
 .env
 .DS_Store
+# SAM's avatar for local demo mode only: anything under frontend/public would
+# be published, without login, in the static export.
+frontend/public/dev-sam-avatar

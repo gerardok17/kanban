@@ -5,6 +5,7 @@ import { Avatar } from '@/components/Avatar'
 import { BoardsView } from '@/components/BoardsView'
 import { DashboardView } from '@/components/DashboardView'
 import { ProfileView } from '@/components/ProfileView'
+import { SamAssistant } from '@/components/SamAssistant'
 import { UsersView } from '@/components/UsersView'
 import { getSession, type Role } from '@/lib/api'
 import { displayName } from '@/lib/people'
@@ -104,7 +105,9 @@ export const AppShell = ({ onLogout, remote = false }: AppShellProps) => {
                 type='button'
                 onClick={() => setMenuOpen((open) => !open)}
                 className={`admin-banner-usermenu-trigger ${
-                  view === 'users' || view === 'profile' || menuOpen ? 'active' : ''
+                  view === 'users' || view === 'profile' || menuOpen
+                    ? 'active'
+                    : ''
                 }`}
                 aria-haspopup='menu'
                 aria-expanded={menuOpen}
@@ -113,24 +116,28 @@ export const AppShell = ({ onLogout, remote = false }: AppShellProps) => {
                 {/* Your photo (or initials) once the session is known; the
                     people icon in the demo, which has no session. */}
                 {name ? (
-                  <Avatar name={name} pictureUrl={pictureUrl} className='h-8 w-8 text-xs' />
+                  <Avatar
+                    name={name}
+                    pictureUrl={pictureUrl}
+                    className='h-8 w-8 text-xs'
+                  />
                 ) : (
-                <svg
-                  width='22'
-                  height='22'
-                  viewBox='0 0 24 24'
-                  fill='none'
-                  stroke='currentColor'
-                  strokeWidth='2'
-                  strokeLinecap='round'
-                  strokeLinejoin='round'
-                  aria-hidden='true'
-                >
-                  <path d='M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2' />
-                  <circle cx='9' cy='7' r='4' />
-                  <path d='M22 21v-2a4 4 0 0 0-3-3.87' />
-                  <path d='M16 3.13a4 4 0 0 1 0 7.75' />
-                </svg>
+                  <svg
+                    width='22'
+                    height='22'
+                    viewBox='0 0 24 24'
+                    fill='none'
+                    stroke='currentColor'
+                    strokeWidth='2'
+                    strokeLinecap='round'
+                    strokeLinejoin='round'
+                    aria-hidden='true'
+                  >
+                    <path d='M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2' />
+                    <circle cx='9' cy='7' r='4' />
+                    <path d='M22 21v-2a4 4 0 0 0-3-3.87' />
+                    <path d='M16 3.13a4 4 0 0 1 0 7.75' />
+                  </svg>
                 )}
               </button>
               {menuOpen ? (
@@ -200,9 +207,15 @@ export const AppShell = ({ onLogout, remote = false }: AppShellProps) => {
         ) : null}
 
         {view === 'boards' ? (
-          <BoardsView onLogout={onLogout} remote={remote} initialBoardId={boardToOpen} />
+          <BoardsView
+            onLogout={onLogout}
+            remote={remote}
+            initialBoardId={boardToOpen}
+          />
         ) : null}
       </div>
+
+      <SamAssistant remote={remote} />
     </div>
   )
 }

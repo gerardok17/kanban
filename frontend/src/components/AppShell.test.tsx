@@ -3,7 +3,10 @@ import userEvent from '@testing-library/user-event'
 import { AppShell } from '@/components/AppShell'
 import { getSession } from '@/lib/api'
 
-vi.mock('@/lib/api', () => ({ getSession: vi.fn() }))
+vi.mock('@/lib/api', () => ({
+  getSession: vi.fn(),
+  samAvatarUrl: (mood: string) => `/api/sam/avatar/${mood}`,
+}))
 // The views are not under test here; stub them so no data is fetched.
 vi.mock('@/components/BoardsView', () => ({
   BoardsView: ({ initialBoardId }: { initialBoardId?: string | null }) => (
@@ -123,5 +126,17 @@ describe('AppShell profile', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Boards' }))
     expect(screen.getByText('Boards page')).toBeInTheDocument()
+  })
+})
+
+describe('AppShell SAM', () => {
+  it("keeps SAM's button in the corner of every page", async () => {
+    signInAs('user')
+    render(<AppShell remote onLogout={vi.fn()} />)
+    expect(screen.getByRole('button', { name: 'Open SAM' })).toBeInTheDocument()
+
+    await openAccountMenu()
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Profile' }))
+    expect(screen.getByRole('button', { name: 'Open SAM' })).toBeInTheDocument()
   })
 })
