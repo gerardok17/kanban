@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { KanbanBoard } from "@/components/KanbanBoard";
 
@@ -135,5 +135,31 @@ describe("KanbanBoard", () => {
     expect(within(backlog).queryByText("Align roadmap themes")).not.toBeInTheDocument();
     const titles = within(progress).getAllByRole("heading").map((heading) => heading.textContent);
     expect(titles.at(-1)).toBe("Align roadmap themes");
+  });
+
+  it("shows a card's target date in its footer, and hides it in Done", async () => {
+    render(<KanbanBoard />);
+    const backlog = screen.getByTestId("column-col-backlog");
+    const done = screen.getByTestId("column-col-done");
+    await userEvent.click(
+      within(backlog).getByRole("button", { name: "Edit Align roadmap themes" }),
+    );
+    const edit = await screen.findByRole("dialog", { name: "Edit card" });
+    fireEvent.change(within(edit).getByLabelText("Target date"), {
+      target: { value: "2020-01-15" },
+    });
+    await userEvent.click(within(edit).getByRole("button", { name: "Save" }));
+
+    const card = within(backlog).getByTestId(/card-card-1/);
+    expect(within(card).getByTitle("Target date: Jan 15th, 2020 (overdue)")).toBeInTheDocument();
+
+    // Done means finished: the footer drops the date (it is kept, not deleted).
+    await userEvent.click(within(card).getByRole("button", { name: "Edit Align roadmap themes" }));
+    const again = await screen.findByRole("dialog", { name: "Edit card" });
+    expect(within(again).getByLabelText("Target date")).toHaveValue("2020-01-15");
+    await userEvent.selectOptions(within(again).getByLabelText("Status"), "Done");
+    await userEvent.click(within(again).getByRole("button", { name: "Save" }));
+    const finished = within(done).getByTestId(/card-card-1/);
+    expect(within(finished).queryByTitle(/Target date/)).not.toBeInTheDocument();
   });
 });

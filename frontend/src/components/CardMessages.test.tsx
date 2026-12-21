@@ -206,7 +206,7 @@ describe('Card messages', () => {
     expect(onSave).not.toHaveBeenCalled()
 
     await userEvent.click(screen.getByRole('button', { name: 'Discard and save' }))
-    expect(onSave).toHaveBeenCalledWith('Thread card', '', 'col-backlog', [])
+    expect(onSave).toHaveBeenCalledWith('Thread card', '', 'col-backlog', [], null)
   })
 
   it('asks before Close drops an unsent message in view mode', async () => {

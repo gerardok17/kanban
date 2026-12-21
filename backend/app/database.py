@@ -1,6 +1,6 @@
 import os
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from secrets import token_urlsafe
 from typing import Any, Iterator
 
@@ -244,6 +244,12 @@ SCHEMA_STATEMENTS = [
     """
     ALTER TABLE users ADD COLUMN IF NOT EXISTS picture_url VARCHAR(1024) NULL
     """,
+    # Migration v11: a card's optional target date. A calendar date with no time
+    # and no time zone: the browser compares it with the viewer's own today.
+    # NULL means the card has none.
+    """
+    ALTER TABLE cards ADD COLUMN IF NOT EXISTS target_date DATE NULL
+    """,
 ]
 
 
@@ -353,6 +359,11 @@ def initialize_database() -> None:
         _exec(
             connection,
             "INSERT IGNORE INTO schema_migrations(version, applied_at) VALUES (10, %s)",
+            (utc_now(),),
+        )
+        _exec(
+            connection,
+            "INSERT IGNORE INTO schema_migrations(version, applied_at) VALUES (11, %s)",
             (utc_now(),),
         )
         # Seed a single Google-only owner, keyed on the allowlist email. No user
@@ -954,7 +965,7 @@ def _read_board(connection: Connection, board_id: str) -> dict[str, Any]:
     cards = _all(
         connection,
         """
-        SELECT cards.id, cards.title, cards.details, cards.created_at,
+        SELECT cards.id, cards.title, cards.details, cards.created_at, cards.target_date,
             COALESCE(creators.email, creators.username) AS created_by,
             creators.nickname AS created_by_nickname
         FROM cards
@@ -1038,6 +1049,8 @@ def _read_board(connection: Connection, board_id: str) -> dict[str, Any]:
                 "createdBy": card["created_by"],
                 "createdByNickname": card["created_by_nickname"],
                 "createdAt": iso_utc(card["created_at"]),
+                # "YYYY-MM-DD", or None when the card has no target date.
+                "targetDate": card["target_date"].isoformat() if card["target_date"] else None,
                 "labelIds": label_ids_by_card[card["id"]],
                 "messageCount": message_count_by_card.get(card["id"], 0),
                 "attachmentCount": attachment_count_by_card.get(card["id"], 0),
@@ -1097,6 +1110,14 @@ def _set_card_labels(
         )
 
 
+class _Keep:
+    """The type of KEEP: an update argument that leaves a field as it is."""
+
+
+# Unlike None, which clears a nullable field, KEEP leaves it untouched.
+KEEP = _Keep()
+
+
 def create_card(
     username: str,
     card_id: str,
@@ -1104,6 +1125,7 @@ def create_card(
     title: str,
     details: str,
     label_ids: list[str] | None = None,
+    target_date: date | None = None,
 ) -> str:
     with connect() as connection:
         board_id = _board_id_for_column(connection, username, column_id)
@@ -1116,10 +1138,10 @@ def create_card(
         _exec(
             connection,
             """
-            INSERT INTO cards(id, board_id, title, details, created_by, created_at, updated_at)
-            VALUES (%s, %s, %s, %s, %s, %s, %s)
+            INSERT INTO cards(id, board_id, title, details, target_date, created_by, created_at, updated_at)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
             """,
-            (card_id, board_id, title, details, _user_id(connection, username), now, now),
+            (card_id, board_id, title, details, target_date, _user_id(connection, username), now, now),
         )
         next_position = _one(
             connection,
@@ -1148,6 +1170,7 @@ def update_card(
     details: str | None,
     column_id: str | None = None,
     label_ids: list[str] | None = None,
+    target_date: date | None | _Keep = KEEP,
 ) -> str:
     with connect() as connection:
         board_id = _board_id_for_card(connection, username, card_id)
@@ -1156,6 +1179,13 @@ def update_card(
             "UPDATE cards SET title = %s, details = %s, updated_at = %s WHERE id = %s AND board_id = %s",
             (title, details, utc_now(), card_id, board_id),
         )
+        # KEEP leaves the target date as it is; None clears it.
+        if target_date is not KEEP:
+            _exec(
+                connection,
+                "UPDATE cards SET target_date = %s WHERE id = %s AND board_id = %s",
+                (target_date, card_id, board_id),
+            )
         # A new status moves the card to the end of that column; its current
         # column keeps the card where it is.
         if column_id is not None:

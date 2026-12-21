@@ -1,4 +1,4 @@
-import { formatDateTime } from '@/lib/dates'
+import { formatDateTime, formatTargetDate, localDay, targetDateStatus } from '@/lib/dates'
 
 // Built from local parts, so the expectations hold in any time zone.
 const local = (year: number, month: number, day: number, hours = 9, minutes = 17) =>
@@ -22,5 +22,34 @@ describe('formatDateTime', () => {
     expect(suffixes).toEqual([
       '1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '23rd', '31st',
     ])
+  })
+})
+
+describe('target dates', () => {
+  const evening = new Date(2026, 11, 20, 23, 30)
+
+  it('reads the local day, whatever UTC says', () => {
+    expect(localDay(evening)).toBe('2026-12-20')
+    expect(localDay(new Date(2027, 0, 5, 0, 10))).toBe('2027-01-05')
+  })
+
+  it('writes the day like the created line, without a time', () => {
+    expect(formatTargetDate('2026-12-24', evening)).toBe('Dec 24th')
+    expect(formatTargetDate('2026-09-01', evening)).toBe('Sept 1st')
+    expect(formatTargetDate('2027-01-29', evening)).toBe('Jan 29th, 2027')
+  })
+
+  it('is overdue once the day has passed, soon today and tomorrow', () => {
+    expect(targetDateStatus('2026-12-19', evening)).toBe('overdue')
+    expect(targetDateStatus('2026-12-20', evening)).toBe('soon')
+    expect(targetDateStatus('2026-12-21', evening)).toBe('soon')
+    expect(targetDateStatus('2026-12-22', evening)).toBe('upcoming')
+  })
+
+  it('crosses months and years', () => {
+    const newYearsEve = new Date(2026, 11, 31, 12, 0)
+    expect(targetDateStatus('2027-01-01', newYearsEve)).toBe('soon')
+    expect(targetDateStatus('2027-01-02', newYearsEve)).toBe('upcoming')
+    expect(targetDateStatus('2026-11-30', newYearsEve)).toBe('overdue')
   })
 })

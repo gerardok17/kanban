@@ -18,6 +18,8 @@ type KanbanColumnProps = {
   onViewFiles: (cardId: string) => void;
   onEditCard: (cardId: string) => void;
   onDeleteCard: (columnId: string, cardId: string) => void;
+  // The Done column: its cards are finished, so they hide their target dates.
+  isDone?: boolean;
   // When true, this is the Done column and its cards can be completed.
   canComplete?: boolean;
   onCompleteCard?: (cardId: string) => void;
@@ -34,6 +36,7 @@ export const KanbanColumn = ({
   onViewFiles,
   onEditCard,
   onDeleteCard,
+  isDone = false,
   canComplete = false,
   onCompleteCard,
 }: KanbanColumnProps) => {
@@ -91,6 +94,7 @@ export const KanbanColumn = ({
               onViewFiles={onViewFiles}
               onEdit={onEditCard}
               onDelete={(cardId) => onDeleteCard(column.id, cardId)}
+              showTargetDate={!isDone}
               canComplete={canComplete}
               onComplete={onCompleteCard}
             />

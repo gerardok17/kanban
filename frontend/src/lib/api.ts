@@ -54,24 +54,27 @@ export const addCard = (
   title: string,
   details: string,
   labelIds: string[],
+  targetDate: string | null,
 ) =>
   request<BoardData>("/api/board/cards", {
     method: "POST",
-    body: JSON.stringify({ columnId, title, details, labelIds }),
+    body: JSON.stringify({ columnId, title, details, labelIds, targetDate }),
   });
 
 // `columnId` is the card's status: a different column moves the card to its end.
-// `labelIds` replaces the card's labels.
+// `labelIds` replaces the card's labels; `targetDate` replaces its target date
+// (null clears it).
 export const editCard = (
   cardId: string,
   title: string,
   details: string,
   columnId: string,
   labelIds: string[],
+  targetDate: string | null,
 ) =>
   request<BoardData>(`/api/board/cards/${cardId}`, {
     method: "PATCH",
-    body: JSON.stringify({ title, details, columnId, labelIds }),
+    body: JSON.stringify({ title, details, columnId, labelIds, targetDate }),
   });
 
 export const deleteCard = (cardId: string) =>
