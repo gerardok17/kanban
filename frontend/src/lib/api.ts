@@ -293,3 +293,6 @@ export const remoteAttachments: AttachmentsSource = {
   url: (cardId, attachmentId, download = false) =>
     `${attachmentsPath(cardId)}/${attachmentId}${download ? "?download=true" : ""}`,
 };
+
+// SAM's avatar, served only to signed-in users (it is not in this repo).
+export const samAvatarUrl = (mood: "happy") => `/api/sam/avatar/${mood}`;

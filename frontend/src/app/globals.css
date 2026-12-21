@@ -19,6 +19,8 @@
   --card-dark: rgba(1, 10, 43, 0.78);
   --card-border-light: rgba(255, 255, 255, 0.12);
 
+  --sam-avatar-bg: rgba(1, 10, 43, 0.7);
+
   --card-white: #ffffffc7;
 }
 
@@ -326,7 +328,7 @@ body {
 }
 
 .markdown-content ul.contains-task-list,
-.card-editor .ProseMirror ul[data-type="taskList"] {
+.card-editor .ProseMirror ul[data-type='taskList'] {
   list-style: none;
   padding-left: 0;
 }
@@ -336,17 +338,17 @@ body {
   vertical-align: middle;
 }
 
-.card-editor .ProseMirror ul[data-type="taskList"] li {
+.card-editor .ProseMirror ul[data-type='taskList'] li {
   display: flex;
   gap: 0.4rem;
   align-items: flex-start;
 }
 
-.card-editor .ProseMirror ul[data-type="taskList"] li > label {
+.card-editor .ProseMirror ul[data-type='taskList'] li > label {
   margin-top: 0.1rem;
 }
 
-.card-editor .ProseMirror ul[data-type="taskList"] li > div {
+.card-editor .ProseMirror ul[data-type='taskList'] li > div {
   flex: 1;
 }
 
