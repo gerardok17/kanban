@@ -107,6 +107,8 @@ creator means a deleted user.
 - Every card belongs to exactly one column in its board.
 - A card move and its position updates occur in one transaction.
 - Renaming a column trims surrounding whitespace and rejects an empty title.
+- Board titles are required and trimmed, at most 24 characters on create and rename;
+  older, longer ones keep working.
 - Card titles are required and trimmed; details may be empty or null.
 - Unknown IDs, duplicate IDs, cross-board references, malformed ordering, and
   attempts to mutate another user's board are rejected without partial writes.

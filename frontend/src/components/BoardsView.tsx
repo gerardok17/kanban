@@ -134,8 +134,9 @@ export const BoardsView = ({ onLogout, remote = false, initialBoardId = null }: 
 
   return (
     <>
-      {/* Wraps on phones instead of pushing the first buttons off the left edge. */}
-      <div className='relative mx-auto flex max-w-[1500px] flex-wrap items-center justify-end gap-3 px-6 pt-4'>
+      {/* One row on phones: the others shrink to icons and the board's name is
+          cut to fit. Wraps if it still runs out of room. */}
+      <div className='relative mx-auto flex max-w-[1500px] flex-wrap items-center justify-end gap-2 px-6 pt-4 sm:gap-3'>
         {activeBoard ? (
           <>
             <LabelsSelector
@@ -161,9 +162,23 @@ export const BoardsView = ({ onLogout, remote = false, initialBoardId = null }: 
           <button
             type='button'
             onClick={() => setConfirmDelete(true)}
-            className='rounded-xl border border-[var(--accent-red)] px-4 py-2 text-sm font-semibold text-[var(--accent-red)] transition hover:bg-[var(--accent-red)] hover:text-white'
+            className='rounded-xl border border-[var(--accent-red)] px-3 py-2 text-sm font-semibold text-[var(--accent-red)] sm:px-4 transition hover:bg-[var(--accent-red)] hover:text-white'
           >
-            Delete Board
+            <svg
+              viewBox='0 0 24 24'
+              fill='none'
+              stroke='currentColor'
+              strokeWidth='2'
+              strokeLinecap='round'
+              strokeLinejoin='round'
+              className='h-5 w-5 sm:hidden'
+              aria-hidden='true'
+            >
+              <path d='M3 6h18' />
+              <path d='M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2' />
+              <path d='M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6' />
+            </svg>
+            <span className='sr-only sm:not-sr-only'>Delete Board</span>
           </button>
         ) : null}
       </div>

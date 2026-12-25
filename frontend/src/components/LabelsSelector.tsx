@@ -189,15 +189,29 @@ export const LabelsSelector = ({ boardId, onChange }: LabelsSelectorProps) => {
       <button
         type='button'
         onClick={toggle}
-        className='flex items-center gap-2 rounded-xl border border-[var(--stroke)] bg-white px-4 py-2 text-sm font-semibold text-[var(--navy-dark)] shadow-[var(--shadow)] transition hover:border-[var(--primary-blue)]'
+        className='flex items-center gap-2 rounded-xl border border-[var(--stroke)] bg-white px-3 py-2 text-sm font-semibold text-[var(--navy-dark)] shadow-[var(--shadow)] sm:px-4 transition hover:border-[var(--primary-blue)]'
       >
-        <span>Labels</span>
+        {/* Phones show the icon; the word stays for screen readers. */}
+        <svg
+          viewBox='0 0 24 24'
+          fill='none'
+          stroke='currentColor'
+          strokeWidth='2'
+          strokeLinecap='round'
+          strokeLinejoin='round'
+          className='h-5 w-5 sm:hidden'
+          aria-hidden='true'
+        >
+          <path d='M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8Z' />
+          <path d='M7 7h.01' />
+        </svg>
+        <span className='sr-only sm:not-sr-only'>Labels</span>
         {labels.length > 0 ? (
           <span className='rounded-full bg-[var(--primary-blue)] px-2 text-xs text-white'>
             {labels.length}
           </span>
         ) : null}
-        <span className='text-[var(--gray-text)]'>▾</span>
+        <span className='hidden text-[var(--gray-text)] sm:inline'>▾</span>
       </button>
 
       {open ? (

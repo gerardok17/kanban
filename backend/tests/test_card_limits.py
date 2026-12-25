@@ -1,6 +1,8 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import (
+    BOARD_TITLE_MAX_LENGTH,
     CARD_DETAILS_MAX_LENGTH,
     CARD_MESSAGE_MAX_LENGTH,
     CARD_TITLE_MAX_LENGTH,
@@ -89,3 +91,12 @@ def test_a_target_date_or_none_passes_validation() -> None:
     for good in ("2026-12-24", "1000-01-01", "9999-12-31", None):
         assert create_with_target(good) == 401, good
         assert update_with_target(good) == 401, good
+
+
+@pytest.mark.parametrize(("method", "path"), [("POST", "/api/boards"), ("PATCH", "/api/boards/board-1")])
+def test_board_titles_have_a_limit(method: str, path: str) -> None:
+    def send(title: str) -> int:
+        return client.request(method, path, json={"title": title}).status_code
+
+    assert send("x" * (BOARD_TITLE_MAX_LENGTH + 1)) == 422
+    assert send("x" * BOARD_TITLE_MAX_LENGTH) == 401

@@ -198,7 +198,7 @@ export const AppShell = ({ onLogout, remote = false }: AppShellProps) => {
         ) : null}
 
         {view === 'profile' ? (
-          <main className='mx-auto max-w-3xl px-6 pb-16 pt-10'>
+          <main className='mx-auto max-w-[1500px] px-6 pb-16 pt-10'>
             <ProfileView
               remote={remote}
               onOpenBoard={(boardId) => {
