@@ -4,9 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Avatar } from '@/components/Avatar'
 import { Counter } from '@/components/Counter'
 import { getProfile, updateNickname, type Profile } from '@/lib/api'
-import { displayName } from '@/lib/people'
-
-export const NICKNAME_MAX_LENGTH = 32
+import { displayName, NICKNAME_MAX_LENGTH } from '@/lib/people'
 
 // The demo has no session: a stand-in profile, kept in memory.
 const demoProfile: Profile = {

@@ -1,3 +1,5 @@
+export const NICKNAME_MAX_LENGTH = 32
+
 // How the app names a person: their nickname once they set one, otherwise the
 // part of their email before the @ (the full email shows on hover). A null
 // email means that user was deleted.

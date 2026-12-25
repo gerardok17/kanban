@@ -13,12 +13,12 @@ ROLES = {"owner@example.com": "admin", "friend@example.com": "user"}
 
 @pytest.fixture(autouse=True)
 def fake_database(monkeypatch: pytest.MonkeyPatch) -> dict[str, list]:
-    calls: dict[str, list] = {"create": [], "set_role": [], "delete": []}
+    calls: dict[str, list] = {"create": [], "update": [], "delete": []}
 
-    def set_role(user_id: str, role: str) -> None:
-        if user_id == "user-owner":
+    def update(user_id: str, changes: dict, admin: str) -> None:
+        if user_id == "user-owner" and changes.get("role", "admin") != "admin":
             raise ValueError("The first user is always an admin")
-        calls["set_role"].append((user_id, role))
+        calls["update"].append((user_id, changes, admin))
 
     def delete(user_id: str) -> str:
         calls["delete"].append(user_id)
@@ -34,9 +34,9 @@ def fake_database(monkeypatch: pytest.MonkeyPatch) -> dict[str, list]:
     monkeypatch.setattr(
         main.database,
         "create_allowlisted_user",
-        lambda user_id, email, role: calls["create"].append((email, role)),
+        lambda user_id, email, role, nickname: calls["create"].append((email, role, nickname)),
     )
-    monkeypatch.setattr(main.database, "set_user_role", set_role)
+    monkeypatch.setattr(main.database, "update_user", update)
     monkeypatch.setattr(main.database, "delete_user", delete)
 
     sessions.clear()
@@ -71,19 +71,19 @@ def test_user_administration_is_admin_only(
     sign_in_as("friend-token")
     response = client.request(method, path, json=body)
     assert response.status_code == 403
-    assert fake_database == {"create": [], "set_role": [], "delete": []}
+    assert fake_database == {"create": [], "update": [], "delete": []}
 
 
 def test_admin_adds_a_user_with_the_chosen_role(fake_database: dict[str, list]) -> None:
     sign_in_as("owner-token")
     assert client.post("/api/users", json={"email": "New@Example.com", "role": "admin"}).status_code == 201
-    assert fake_database["create"] == [("new@example.com", "admin")]
+    assert fake_database["create"] == [("new@example.com", "admin", None)]
 
 
 def test_new_users_default_to_the_user_role(fake_database: dict[str, list]) -> None:
     sign_in_as("owner-token")
     client.post("/api/users", json={"email": "new@example.com"})
-    assert fake_database["create"] == [("new@example.com", "user")]
+    assert fake_database["create"] == [("new@example.com", "user", None)]
 
 
 def test_unknown_roles_are_rejected() -> None:
@@ -95,7 +95,7 @@ def test_unknown_roles_are_rejected() -> None:
 def test_admin_changes_a_role(fake_database: dict[str, list]) -> None:
     sign_in_as("owner-token")
     assert client.patch("/api/users/user-2", json={"role": "admin"}).status_code == 200
-    assert fake_database["set_role"] == [("user-2", "admin")]
+    assert fake_database["update"] == [("user-2", {"role": "admin"}, "owner@example.com")]
 
 
 def test_the_first_user_cannot_be_demoted() -> None:
@@ -149,3 +149,35 @@ def test_a_nickname_must_be_printable() -> None:
     sign_in_as("friend-token")
     response = client.patch("/api/profile", json={"nickname": "Gerry\u0007"})
     assert response.status_code == 422
+
+
+def test_admin_sets_a_nickname_when_adding_a_user(fake_database: dict[str, list]) -> None:
+    sign_in_as("owner-token")
+    body = {"email": "new@example.com", "nickname": "  Vetra "}
+    assert client.post("/api/users", json=body).status_code == 201
+    assert fake_database["create"] == [("new@example.com", "user", "Vetra")]
+
+
+@pytest.mark.parametrize(
+    ("body", "changes"),
+    [
+        ({"nickname": "  Vetra "}, {"nickname": "Vetra"}),
+        ({"nickname": "   "}, {"nickname": None}),
+        ({"nickname": "Vetra", "role": "admin"}, {"nickname": "Vetra", "role": "admin"}),
+    ],
+    ids=["set", "clear", "both"],
+)
+def test_admin_edits_only_the_fields_sent(
+    body: dict, changes: dict, fake_database: dict[str, list]
+) -> None:
+    sign_in_as("owner-token")
+    assert client.patch("/api/users/user-2", json=body).status_code == 200
+    assert fake_database["update"] == [("user-2", changes, "owner@example.com")]
+
+
+@pytest.mark.parametrize("nickname", ["x" * 33, "Gerry\u0007"], ids=["too-long", "unprintable"])
+def test_admins_follow_the_nickname_rules(nickname: str, fake_database: dict[str, list]) -> None:
+    sign_in_as("owner-token")
+    assert client.post("/api/users", json={"email": "n@example.com", "nickname": nickname}).status_code == 422
+    assert client.patch("/api/users/user-2", json={"nickname": nickname}).status_code == 422
+    assert fake_database == {"create": [], "update": [], "delete": []}
