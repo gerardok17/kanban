@@ -191,19 +191,22 @@ export type User = {
 export const listUsers = (signal?: AbortSignal) =>
   request<User[]>("/api/users", { signal });
 
-// User administration is admin-only. Create, role change, and delete return the
+// User administration is admin-only. Create, update, and delete return the
 // refreshed user list. Users are added by email (the Google sign-in allowlist);
 // no password is stored.
-export const createUser = (email: string, role: Role) =>
+export const createUser = (email: string, role: Role, nickname: string) =>
   request<User[]>("/api/users", {
     method: "POST",
-    body: JSON.stringify({ email, role }),
+    body: JSON.stringify({ email, role, nickname }),
   });
 
-export const updateUserRole = (userId: string, role: Role) =>
+// Omitted fields keep their value; an empty nickname shows the email again.
+export type UserChanges = { role?: Role; nickname?: string };
+
+export const updateUser = (userId: string, changes: UserChanges) =>
   request<User[]>(`/api/users/${userId}`, {
     method: "PATCH",
-    body: JSON.stringify({ role }),
+    body: JSON.stringify(changes),
   });
 
 export const deleteUser = (userId: string) =>

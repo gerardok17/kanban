@@ -1,12 +1,12 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { UsersView } from '@/components/UsersView'
-import { createUser, listUsers, updateUserRole, type User } from '@/lib/api'
+import { createUser, listUsers, updateUser, type User } from '@/lib/api'
 
 vi.mock('@/lib/api', () => ({
   listUsers: vi.fn(),
   createUser: vi.fn(),
-  updateUserRole: vi.fn(),
+  updateUser: vi.fn(),
   deleteUser: vi.fn(),
 }))
 
@@ -14,6 +14,7 @@ const owner: User = {
   id: 'user-owner',
   username: 'owner@example.com',
   email: 'owner@example.com',
+  nickname: null,
   role: 'admin',
   created_at: null,
 }
@@ -21,6 +22,7 @@ const friend: User = {
   id: 'user-friend',
   username: 'friend@example.com',
   email: 'friend@example.com',
+  nickname: null,
   role: 'user',
   created_at: null,
 }
@@ -30,37 +32,67 @@ describe('UsersView', () => {
     vi.mocked(listUsers).mockResolvedValue([owner, friend])
   })
 
-  it('shows each role, with the owner locked as admin', async () => {
+  const openEdit = async (email: string) =>
+    userEvent.click(await screen.findByRole('button', { name: `Edit ${email}` }))
+
+  it('shows roles as text, with no control in the table', async () => {
     render(<UsersView remote />)
-    const ownerRole = await screen.findByLabelText('Role for owner@example.com')
-    expect(ownerRole).toHaveValue('admin')
-    expect(ownerRole).toBeDisabled()
-    expect(screen.getByLabelText('Role for friend@example.com')).toHaveValue('user')
-    expect(screen.getByLabelText('Role for friend@example.com')).toBeEnabled()
+    expect(await screen.findByRole('cell', { name: 'Admin' })).toBeInTheDocument()
+    expect(screen.getByRole('cell', { name: 'User' })).toBeInTheDocument()
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
   })
 
-  it('changes a role from the table', async () => {
-    vi.mocked(updateUserRole).mockResolvedValue([owner, { ...friend, role: 'admin' }])
-    render(<UsersView remote />)
-    const friendRole = await screen.findByLabelText('Role for friend@example.com')
+  it('edits a user, sending only what changed', async () => {
+    vi.mocked(updateUser).mockResolvedValue([owner, { ...friend, nickname: 'Vetra' }])
+    const onOwnNicknameChange = vi.fn()
+    render(
+      <UsersView remote currentEmail='owner@example.com' onOwnNicknameChange={onOwnNicknameChange} />,
+    )
+    await openEdit('friend@example.com')
+    expect(screen.getByLabelText('Role')).toBeEnabled()
+    await userEvent.type(screen.getByLabelText('Nickname'), 'Vetra')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
 
-    await userEvent.selectOptions(friendRole, 'admin')
+    expect(updateUser).toHaveBeenCalledWith('user-friend', { nickname: 'Vetra' })
+    expect(await screen.findByRole('cell', { name: 'Vetra' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(onOwnNicknameChange).not.toHaveBeenCalled()
+  })
 
-    expect(updateUserRole).toHaveBeenCalledWith('user-friend', 'admin')
-    expect(screen.getByLabelText('Role for friend@example.com')).toHaveValue('admin')
+  it('keeps the owner an admin, and reports your own new nickname', async () => {
+    vi.mocked(updateUser).mockResolvedValue([{ ...owner, nickname: 'Pathfinder' }, friend])
+    const onOwnNicknameChange = vi.fn()
+    render(
+      <UsersView remote currentEmail='owner@example.com' onOwnNicknameChange={onOwnNicknameChange} />,
+    )
+    await openEdit('owner@example.com')
+    expect(screen.getByLabelText('Role')).toBeDisabled()
+    expect(screen.getByText('The owner is always an admin.')).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Nickname'), 'Pathfinder')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByRole('cell', { name: 'Pathfinder' })).toBeInTheDocument()
+    expect(onOwnNicknameChange).toHaveBeenCalledWith('Pathfinder')
+  })
+
+  it('does not let another admin remove their own role', async () => {
+    vi.mocked(listUsers).mockResolvedValue([owner, { ...friend, role: 'admin' }])
+    render(<UsersView remote currentEmail='friend@example.com' />)
+    await openEdit('friend@example.com')
+    expect(screen.getByLabelText('Role')).toBeDisabled()
+    expect(screen.getByText('You cannot remove your own admin role.')).toBeInTheDocument()
   })
 
   it('adds a user through the dialog', async () => {
     const added: User = { ...friend, id: 'user-new', username: 'new@example.com', email: 'new@example.com' }
     vi.mocked(createUser).mockResolvedValue([owner, friend, added])
     render(<UsersView remote />)
-    await screen.findByLabelText('Role for friend@example.com')
+    await screen.findByText('friend@example.com')
 
     await userEvent.click(screen.getByRole('button', { name: 'Add user' }))
     await userEvent.type(screen.getByLabelText('Email'), 'new@example.com')
     await userEvent.click(screen.getByRole('button', { name: 'Add' }))
 
-    expect(createUser).toHaveBeenCalledWith('new@example.com', 'user')
+    expect(createUser).toHaveBeenCalledWith('new@example.com', 'user', '')
     expect(await screen.findByText('new@example.com')).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })

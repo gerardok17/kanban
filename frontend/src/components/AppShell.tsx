@@ -189,7 +189,11 @@ export const AppShell = ({ onLogout, remote = false }: AppShellProps) => {
 
         {view === 'users' && isAdmin ? (
           <main className='mx-auto max-w-[1500px] px-6 pb-16 pt-10'>
-            <UsersView remote={remote} />
+            <UsersView
+              remote={remote}
+              currentEmail={email}
+              onOwnNicknameChange={setNickname}
+            />
           </main>
         ) : null}
 

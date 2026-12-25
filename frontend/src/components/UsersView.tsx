@@ -1,24 +1,37 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { AddUserDialog } from '@/components/AddUserDialog'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { UserDialog, type UserValues } from '@/components/UserDialog'
 import {
   createUser,
   deleteUser,
   listUsers,
-  updateUserRole,
-  type Role,
+  updateUser,
   type User,
+  type UserChanges,
 } from '@/lib/api'
 
 // Admin-only: AppShell shows this view to admins, and the API enforces it.
 
-export const UsersView = ({ remote = false }: { remote?: boolean }) => {
+type UsersViewProps = {
+  remote?: boolean
+  // The signed-in admin, who cannot remove their own admin role.
+  currentEmail?: string
+  // After an admin edits their own nickname, so the header shows it.
+  onOwnNicknameChange?: (nickname: string | null) => void
+}
+
+export const UsersView = ({
+  remote = false,
+  currentEmail,
+  onOwnNicknameChange,
+}: UsersViewProps) => {
   const [users, setUsers] = useState<User[]>([])
   const [loading, setLoading] = useState(remote)
   const [error, setError] = useState('')
   const [userToDelete, setUserToDelete] = useState<User | null>(null)
+  const [userToEdit, setUserToEdit] = useState<User | null>(null)
   const [showCreate, setShowCreate] = useState(false)
 
   useEffect(() => {
@@ -51,18 +64,39 @@ export const UsersView = ({ remote = false }: { remote?: boolean }) => {
     }
   }
 
-  const handleRoleChange = async (user: User, role: Role) => {
-    try {
-      setUsers(await updateUserRole(user.id, role))
-      setError('')
-    } catch {
-      setError('Unable to change that role.')
+  const handleCreate = async ({ email, nickname, role }: UserValues) => {
+    setUsers(await createUser(email, role, nickname))
+    setError('')
+  }
+
+  // Sends only what changed, so it never undoes someone else's change to the
+  // other field.
+  const handleEdit = async (user: User, { nickname, role }: UserValues) => {
+    const changes: UserChanges = {}
+    if (nickname !== (user.nickname ?? '')) {
+      changes.nickname = nickname
+    }
+    if (role !== user.role) {
+      changes.role = role
+    }
+    const next = await updateUser(user.id, changes)
+    setUsers(next)
+    setError('')
+    if (isSelf(user) && changes.nickname !== undefined) {
+      onOwnNicknameChange?.(changes.nickname || null)
     }
   }
 
-  const handleCreate = async (email: string, role: Role) => {
-    setUsers(await createUser(email, role))
-    setError('')
+  const isSelf = (user: User) => (user.email ?? user.username) === currentEmail
+
+  // The API enforces both rules too.
+  const roleLockedReason = (user: User) => {
+    if (user.id === users[0]?.id) {
+      return 'The owner is always an admin.'
+    }
+    return isSelf(user) && user.role === 'admin'
+      ? 'You cannot remove your own admin role.'
+      : undefined
   }
 
   return (
@@ -107,26 +141,22 @@ export const UsersView = ({ remote = false }: { remote?: boolean }) => {
                 <td>{user.email ?? user.username}</td>
                 <td>{user.nickname ?? ''}</td>
                 <td>
-                  {/* The first user is the owner: always an admin. */}
-                  <select
-                    value={user.role}
-                    onChange={(event) =>
-                      void handleRoleChange(user, event.target.value as Role)
-                    }
-                    disabled={index === 0}
-                    aria-label={`Role for ${user.email ?? user.username}`}
-                    className='rounded-lg border border-[var(--stroke)] bg-white px-2 py-1 text-sm text-[var(--navy-dark)] outline-none transition focus:border-[var(--primary-blue)] disabled:cursor-not-allowed disabled:opacity-60'
-                  >
-                    <option value='user'>User</option>
-                    <option value='admin'>Admin</option>
-                  </select>
+                  {user.role === 'admin' ? 'Admin' : 'User'}
                 </td>
                 <td>
                   {user.created_at
                     ? new Date(user.created_at).toLocaleString()
                     : ''}
                 </td>
-                <td>
+                <td className='whitespace-nowrap'>
+                  <button
+                    type='button'
+                    onClick={() => setUserToEdit(user)}
+                    aria-label={`Edit ${user.email ?? user.username}`}
+                    className='mr-2 rounded-full bg-[var(--primary-blue)] px-3 py-1.5 text-xs font-semibold text-white transition hover:opacity-90'
+                  >
+                    Edit
+                  </button>
                   <button
                     type='button'
                     onClick={() => setUserToDelete(user)}
@@ -161,7 +191,19 @@ export const UsersView = ({ remote = false }: { remote?: boolean }) => {
       />
 
       {showCreate ? (
-        <AddUserDialog onAdd={handleCreate} onClose={() => setShowCreate(false)} />
+        <UserDialog
+          onSave={handleCreate}
+          onClose={() => setShowCreate(false)}
+        />
+      ) : null}
+
+      {userToEdit ? (
+        <UserDialog
+          user={userToEdit}
+          roleLockedReason={roleLockedReason(userToEdit)}
+          onSave={(values) => handleEdit(userToEdit, values)}
+          onClose={() => setUserToEdit(null)}
+        />
       ) : null}
     </div>
   )

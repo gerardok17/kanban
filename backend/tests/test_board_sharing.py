@@ -734,3 +734,39 @@ def test_a_nickname_shows_instead_of_the_email(uploads) -> None:
 
     # Clearing it (only spaces) shows the email again.
     assert client.patch("/api/profile", json={"nickname": "   "}).json()["nickname"] is None
+
+
+def test_an_admin_edits_nicknames_and_roles() -> None:
+    admin, member = make_user("admin"), make_user("member")
+    run_sql("UPDATE users SET role = 'admin' WHERE username = %s", (admin,))
+    as_user(admin)
+
+    def user(email: str) -> dict:
+        return next(u for u in database.list_users() if u["email"] == email)
+
+    def edit(email: str, body: dict):
+        return client.patch(f"/api/users/{user(email)['id']}", json=body)
+
+    assert edit(member, {"nickname": "Vetra", "role": "admin"}).status_code == 200
+    assert (user(member)["nickname"], user(member)["role"]) == ("Vetra", "admin")
+    # One field at a time leaves the other alone.
+    edit(member, {"role": "user"})
+    assert (user(member)["nickname"], user(member)["role"]) == ("Vetra", "user")
+    edit(member, {"nickname": ""})
+    assert (user(member)["nickname"], user(member)["role"]) == (None, "user")
+
+    # Not your own admin role, and nothing else in that request is saved.
+    response = edit(admin, {"nickname": "Ryder", "role": "user"})
+    assert (response.status_code, response.json()["detail"]) == (400, "You cannot remove your own admin role")
+    assert (user(admin)["nickname"], user(admin)["role"]) == (None, "admin")
+    assert edit(admin, {"nickname": "Ryder"}).status_code == 200
+
+    # The first user's nickname can change, but not their role.
+    first = database.list_users()[0]
+    assert client.patch(f"/api/users/{first['id']}", json={"role": "user"}).status_code == 400
+    assert client.patch(f"/api/users/{first['id']}", json={"nickname": "Owner"}).status_code == 200
+    assert database.list_users()[0]["nickname"] == "Owner"
+
+    added = f"new-{token_hex(4)}@example.com"
+    assert client.post("/api/users", json={"email": added, "nickname": "Jaal"}).status_code == 201
+    assert user(added)["nickname"] == "Jaal"

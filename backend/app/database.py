@@ -511,7 +511,9 @@ def set_nickname(username: str, nickname: str | None) -> dict[str, Any]:
     return get_profile(username)
 
 
-def create_allowlisted_user(user_id: str, email: str, role: str = "user") -> None:
+def create_allowlisted_user(
+    user_id: str, email: str, role: str = "user", nickname: str | None = None
+) -> None:
     """Add an email to the allowlist. The user signs in with Google only, so no
     password is stored; username mirrors the email so board ownership works, and
     a starter board is created just like the seed user."""
@@ -527,8 +529,9 @@ def create_allowlisted_user(user_id: str, email: str, role: str = "user") -> Non
         now = utc_now()
         _exec(
             connection,
-            "INSERT INTO users(id, username, password_hash, email, role, created_at) VALUES (%s, %s, NULL, %s, %s, %s)",
-            (user_id, normalized, normalized, role, now),
+            "INSERT INTO users(id, username, password_hash, email, nickname, role, created_at) "
+            "VALUES (%s, %s, NULL, %s, %s, %s, %s)",
+            (user_id, normalized, normalized, nickname, role, now),
         )
         board_id = f"board-{token_urlsafe(12)}"
         _exec(
@@ -546,14 +549,26 @@ def create_allowlisted_user(user_id: str, email: str, role: str = "user") -> Non
             )
 
 
-def set_user_role(user_id: str, role: str) -> None:
+def update_user(user_id: str, changes: dict[str, str | None], admin_username: str) -> None:
+    """Apply an admin's changes to a user: `role`, `nickname`, or both. Either
+    all of them are saved or none."""
     with connect() as connection:
-        target = _one(connection, "SELECT id FROM users WHERE id = %s", (user_id,))
+        target = _one(connection, "SELECT id, username FROM users WHERE id = %s", (user_id,))
         if target is None:
             raise ValueError("User not found")
-        if user_id == _first_user_id(connection) and role != "admin":
-            raise ValueError("The first user is always an admin")
-        _exec(connection, "UPDATE users SET role = %s WHERE id = %s", (role, user_id))
+        if "role" in changes:
+            if changes["role"] != "admin":
+                if user_id == _first_user_id(connection):
+                    raise ValueError("The first user is always an admin")
+                if target["username"] == admin_username:
+                    raise ValueError("You cannot remove your own admin role")
+            _exec(connection, "UPDATE users SET role = %s WHERE id = %s", (changes["role"], user_id))
+        if "nickname" in changes:
+            _exec(
+                connection,
+                "UPDATE users SET nickname = %s WHERE id = %s",
+                (changes["nickname"], user_id),
+            )
 
 
 def delete_user(user_id: str) -> str:

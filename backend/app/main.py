@@ -156,13 +156,27 @@ class LabelRequest(BaseModel):
 UserRole = Literal["admin", "user"]
 
 
+NICKNAME_MAX_LENGTH = 32
+
+
+def clean_nickname(nickname: str) -> str | None:
+    """Trimmed; None when empty, and the app shows the email again."""
+    nickname = nickname.strip()
+    if not nickname.isprintable():
+        raise HTTPException(status_code=422, detail="The nickname has characters that cannot be shown")
+    return nickname or None
+
+
 class UserCreateRequest(BaseModel):
     email: str
     role: UserRole = "user"
+    nickname: str = Field(default="", max_length=NICKNAME_MAX_LENGTH)
 
 
-class UserRoleRequest(BaseModel):
-    role: UserRole
+class UserUpdateRequest(BaseModel):
+    # An omitted field keeps its value; an empty nickname clears it.
+    role: UserRole | None = None
+    nickname: str | None = Field(default=None, max_length=NICKNAME_MAX_LENGTH)
 
 
 def require_session(session: str | None) -> str:
@@ -283,23 +297,29 @@ def create_user(
     email = payload.email.strip().lower()
     if not email or "@" not in email:
         raise HTTPException(status_code=422, detail="A valid email is required")
+    nickname = clean_nickname(payload.nickname)
     user_id = f"user-{token_urlsafe(12)}"
     try:
-        database.create_allowlisted_user(user_id, email, payload.role)
+        database.create_allowlisted_user(user_id, email, payload.role, nickname)
     except ValueError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
     return database.list_users()
 
 
 @app.patch("/api/users/{user_id}")
-def change_user_role(
+def update_user(
     user_id: str,
-    payload: UserRoleRequest,
+    payload: UserUpdateRequest,
     session: str | None = Cookie(default=None),
 ) -> list[dict]:
-    require_admin(session)
+    admin = require_admin(session)
+    changes: dict[str, str | None] = {}
+    if payload.role is not None:
+        changes["role"] = payload.role
+    if payload.nickname is not None:
+        changes["nickname"] = clean_nickname(payload.nickname)
     try:
-        database.set_user_role(user_id, payload.role)
+        database.update_user(user_id, changes, admin)
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
     return database.list_users()
@@ -611,9 +631,6 @@ def complete_board_card(
 
 # Profile: your own email (fixed), Google photo, nickname, and the boards you
 # can open with your role on each. Only the nickname can be changed here.
-NICKNAME_MAX_LENGTH = 32
-
-
 class NicknameRequest(BaseModel):
     # Empty (or only spaces) clears it, and the app shows the email again.
     nickname: str = Field(max_length=NICKNAME_MAX_LENGTH)
@@ -661,11 +678,9 @@ def get_profile(session: str | None = Cookie(default=None)) -> dict:
 @app.patch("/api/profile")
 def update_profile(payload: NicknameRequest, session: str | None = Cookie(default=None)) -> dict:
     username = require_session(session)
-    nickname = payload.nickname.strip()
-    if not nickname.isprintable():
-        raise HTTPException(status_code=422, detail="The nickname has characters that cannot be shown")
+    nickname = clean_nickname(payload.nickname)
     try:
-        return database.set_nickname(username, nickname or None)
+        return database.set_nickname(username, nickname)
     except ValueError as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
 
