@@ -77,6 +77,15 @@ describe('BoardsView with shared boards', () => {
     expect(screen.queryByRole('button', { name: 'Delete Board' })).not.toBeInTheDocument()
   })
 
+  it('limits a new board name to 24 characters', async () => {
+    render(<BoardsView remote />)
+    await userEvent.click(await screen.findByRole('button', { name: /^Mine/ }))
+    await userEvent.click(screen.getByRole('button', { name: '+ New board' }))
+    await userEvent.type(screen.getByPlaceholderText('Board name'), 'x'.repeat(30))
+    expect(screen.getByPlaceholderText('Board name')).toHaveValue('x'.repeat(24))
+    expect(screen.getByText('24/24')).toBeInTheDocument()
+  })
+
   it("shows each card's labels and follows label changes made in the header", async () => {
     const bug: Label = { id: 'label-bug', name: 'Bug', color: 'red', cardCount: 1 }
     const boardWith = (label: Label) => ({

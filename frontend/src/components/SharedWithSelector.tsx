@@ -89,23 +89,41 @@ export const SharedWithSelector = ({ boardId, isOwner }: SharedWithSelectorProps
   }
 
   return (
-    <div ref={containerRef} className='relative'>
+    // On phones the panel hangs from the header row's right edge, as in
+    // LabelsSelector; from sm up, from this button.
+    <div ref={containerRef} className='sm:relative'>
       <button
         type='button'
         onClick={() => setOpen((value) => !value)}
-        className='flex items-center gap-2 rounded-xl border border-[var(--stroke)] bg-white px-4 py-2 text-sm font-semibold text-[var(--navy-dark)] shadow-[var(--shadow)] transition hover:border-[var(--primary-blue)]'
+        className='flex items-center gap-2 rounded-xl border border-[var(--stroke)] bg-white px-3 py-2 text-sm font-semibold text-[var(--navy-dark)] shadow-[var(--shadow)] sm:px-4 transition hover:border-[var(--primary-blue)]'
       >
-        <span>Shared with</span>
+        {/* Phones show the icon; the words stay for screen readers. */}
+        <svg
+          viewBox='0 0 24 24'
+          fill='none'
+          stroke='currentColor'
+          strokeWidth='2'
+          strokeLinecap='round'
+          strokeLinejoin='round'
+          className='h-5 w-5 sm:hidden'
+          aria-hidden='true'
+        >
+          <path d='M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2' />
+          <circle cx='9' cy='7' r='4' />
+          <path d='M22 21v-2a4 4 0 0 0-3-3.87' />
+          <path d='M16 3.13a4 4 0 0 1 0 7.75' />
+        </svg>
+        <span className='sr-only sm:not-sr-only'>Shared with</span>
         {sharedCount > 0 ? (
           <span className='rounded-full bg-[var(--primary-blue)] px-2 text-xs text-white'>
             {sharedCount}
           </span>
         ) : null}
-        <span className='text-[var(--gray-text)]'>▾</span>
+        <span className='hidden text-[var(--gray-text)] sm:inline'>▾</span>
       </button>
 
       {open ? (
-        <div className='absolute right-0 z-40 mt-2 w-72 overflow-hidden rounded-xl border border-[var(--stroke)] bg-white shadow-[var(--shadow)]'>
+        <div className='absolute right-6 z-40 mt-2 w-72 overflow-hidden sm:right-0 rounded-xl border border-[var(--stroke)] bg-white shadow-[var(--shadow)]'>
           <ul className='max-h-72 overflow-y-auto py-1'>
             {members.map((member) => (
               <li

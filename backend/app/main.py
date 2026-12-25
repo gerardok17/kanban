@@ -129,12 +129,16 @@ class CardMoveRequest(BaseModel):
     position: int
 
 
+# Short enough for the board selector. Older, longer titles keep working.
+BOARD_TITLE_MAX_LENGTH = 24
+
+
 class BoardCreateRequest(BaseModel):
-    title: str
+    title: str = Field(max_length=BOARD_TITLE_MAX_LENGTH)
 
 
 class BoardRenameRequest(BaseModel):
-    title: str
+    title: str = Field(max_length=BOARD_TITLE_MAX_LENGTH)
 
 
 class BoardShareRequest(BaseModel):

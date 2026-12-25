@@ -1,7 +1,11 @@
 'use client'
 
 import { FormEvent, useEffect, useRef, useState } from 'react'
+import { Counter } from '@/components/Counter'
 import type { BoardSummary } from '@/lib/api'
+
+// Mirrors BOARD_TITLE_MAX_LENGTH in the API. Older, longer titles keep working.
+export const BOARD_TITLE_MAX_LENGTH = 24
 
 type BoardSelectorProps = {
   boards: BoardSummary[]
@@ -50,13 +54,16 @@ export const BoardSelector = ({
   }
 
   return (
-    <div ref={containerRef} className='relative'>
+    // On phones it takes the width the other buttons leave, so they share a row.
+    <div ref={containerRef} className='relative min-w-24 flex-1 sm:flex-none'>
       <button
         type='button'
         onClick={() => setOpen((value) => !value)}
-        className='flex min-w-[180px] items-center justify-between gap-3 rounded-xl border border-[var(--stroke)] bg-white px-4 py-2 text-sm font-semibold text-[var(--navy-dark)] shadow-[var(--shadow)] transition hover:border-[var(--primary-blue)]'
+        className='flex w-full items-center justify-between gap-3 rounded-xl border border-[var(--stroke)] bg-white px-3 py-2 text-sm font-semibold text-[var(--navy-dark)] shadow-[var(--shadow)] sm:w-auto sm:max-w-64 sm:min-w-[180px] sm:px-4 transition hover:border-[var(--primary-blue)]'
       >
-        <span className='truncate'>{active?.title ?? 'Select board'}</span>
+        <span className='truncate' title={active?.title}>
+          {active?.title ?? 'Select board'}
+        </span>
         <span className='text-[var(--gray-text)]'>▾</span>
       </button>
 
@@ -105,8 +112,13 @@ export const BoardSelector = ({
                   autoFocus
                   value={newTitle}
                   onChange={(event) => setNewTitle(event.target.value)}
+                  maxLength={BOARD_TITLE_MAX_LENGTH}
                   placeholder='Board name'
                   className='w-full rounded-lg border border-[var(--stroke)] px-2 py-1.5 text-sm text-[var(--navy-dark)] outline-none focus:border-[var(--primary-blue)]'
+                />
+                <Counter
+                  length={newTitle.length}
+                  max={BOARD_TITLE_MAX_LENGTH}
                 />
                 <button
                   type='submit'
