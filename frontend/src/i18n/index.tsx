@@ -24,9 +24,21 @@ export const LanguageProvider = ({ language, children }: LanguageProviderProps) 
   return <LanguageContext.Provider value={language}>{children}</LanguageContext.Provider>
 }
 
+// The user's language, for dates. Outside a provider it is English.
+export const useLanguage = () => useContext(LanguageContext)
+
 // The app's texts in the user's language: `const t = useTexts()`, then
-// `t.common.save`. Outside a provider they are in English.
-export const useTexts = () => TEXTS[useContext(LanguageContext)]
+// `t.common.save`.
+export const useTexts = () => TEXTS[useLanguage()]
+
+// The server's reason for refusing a request, when it is one the app has a text
+// for (under `server`, by code); undefined otherwise.
+export type ServerReason = keyof Texts['server']
+
+export const serverReason = (error: unknown): ServerReason | undefined => {
+  const code = (error as { code?: string } | null)?.code
+  return code !== undefined && Object.hasOwn(en.server, code) ? (code as ServerReason) : undefined
+}
 
 // A column's name in the user's language.
 export const columnName = (t: Texts, column: Pick<Column, 'id' | 'title'>) => {

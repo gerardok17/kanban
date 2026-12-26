@@ -3,6 +3,7 @@
 import { useEffect, useEffectEvent, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Counter } from '@/components/Counter'
+import { useTexts, type Texts } from '@/i18n'
 import type { Role, User, UserValues } from '@/lib/api'
 import { LANGUAGES, type Language } from '@/lib/languages'
 import { NICKNAME_MAX_LENGTH } from '@/lib/people'
@@ -26,12 +27,13 @@ export const UserDialog = ({
   onSave,
   onClose,
 }: UserDialogProps) => {
-  const heading = user ? 'Edit user' : 'Add user'
+  const t = useTexts()
+  const heading = user ? t.users.editUser : t.users.addUser
   const [email, setEmail] = useState(user ? (user.email ?? user.username) : '')
   const [nickname, setNickname] = useState(user?.nickname ?? '')
   const [role, setRole] = useState<Role>(user?.role ?? 'user')
   const [language, setLanguage] = useState<Language>(user?.language ?? 'en')
-  const [error, setError] = useState('')
+  const [error, setError] = useState<keyof Texts['users']['errors'] | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
   // On window, not the overlay: a backdrop click moves focus to <body>.
@@ -58,7 +60,7 @@ export const UserDialog = ({
     event.preventDefault()
     const trimmed = email.trim()
     if (!trimmed || !trimmed.includes('@')) {
-      setError('A valid email is required.')
+      setError('email')
       return
     }
     setSubmitting(true)
@@ -68,10 +70,10 @@ export const UserDialog = ({
     } catch (requestError) {
       setError(
         user
-          ? 'Unable to save that user.'
+          ? 'save'
           : (requestError as { status?: number }).status === 409
-            ? 'That email already exists.'
-            : 'Unable to add that user.',
+            ? 'duplicate'
+            : 'add',
       )
       setSubmitting(false)
     }
@@ -96,7 +98,7 @@ export const UserDialog = ({
           <button
             type='button'
             onClick={onClose}
-            aria-label='Close dialog'
+            aria-label={t.common.closeDialog}
             className='rounded-full p-1.5 text-black/50 transition hover:bg-black/5 hover:text-black'
           >
             <svg
@@ -117,17 +119,17 @@ export const UserDialog = ({
             role='alert'
             className='mt-2 text-sm font-semibold text-[var(--accent-red)]'
           >
-            {error}
+            {t.users.errors[error]}
           </p>
         ) : null}
         <form onSubmit={handleSubmit} className='login-form mt-4'>
           <label>
-            Email
+            {t.users.email}
             <input
               type='email'
               value={email}
               onChange={(event) => setEmail(event.target.value)}
-              placeholder='name@example.com'
+              placeholder={t.common.emailExample}
               autoComplete='off'
               required
               disabled={user !== undefined}
@@ -136,7 +138,7 @@ export const UserDialog = ({
             />
           </label>
           <label>
-            Nickname
+            {t.users.nickname}
             <input
               value={nickname}
               onChange={(event) => setNickname(event.target.value)}
@@ -149,13 +151,13 @@ export const UserDialog = ({
           </label>
           <div className='-mt-2 flex items-start justify-between gap-3 text-xs text-[var(--gray-text)]'>
             <span id='user-nickname-hint'>
-              Optional. Leave it empty to show the email.
+              {t.users.nicknameHint}
             </span>
             <Counter length={nickname.length} max={NICKNAME_MAX_LENGTH} />
           </div>
           <div className='grid grid-cols-2 gap-3'>
             <label>
-              Role
+              {t.users.role}
               <select
                 value={role}
                 onChange={(event) => setRole(event.target.value as Role)}
@@ -163,12 +165,12 @@ export const UserDialog = ({
                 aria-describedby={roleLockedReason ? 'user-role-hint' : undefined}
                 className='disabled:cursor-not-allowed disabled:opacity-60'
               >
-                <option value='user'>User</option>
-                <option value='admin'>Admin</option>
+                <option value='user'>{t.roles.user}</option>
+                <option value='admin'>{t.roles.admin}</option>
               </select>
             </label>
             <label>
-              Language
+              {t.users.language}
               <select
                 value={language}
                 onChange={(event) => setLanguage(event.target.value as Language)}
@@ -195,7 +197,7 @@ export const UserDialog = ({
               onClick={onClose}
               className='rounded-full border border-[var(--stroke)] px-4 py-2 text-sm font-semibold text-black/70 transition hover:border-[var(--primary-blue)] hover:text-black'
             >
-              Cancel
+              {t.common.cancel}
             </button>
             <button
               type='submit'
@@ -204,11 +206,11 @@ export const UserDialog = ({
             >
               {user
                 ? submitting
-                  ? 'Saving...'
-                  : 'Save'
+                  ? t.users.saving
+                  : t.common.save
                 : submitting
-                  ? 'Adding...'
-                  : 'Add'}
+                  ? t.users.adding
+                  : t.common.add}
             </button>
           </div>
         </form>

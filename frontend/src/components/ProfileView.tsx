@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Avatar } from '@/components/Avatar'
 import { Counter } from '@/components/Counter'
+import { useTexts, type Texts } from '@/i18n'
 import {
   getProfile,
   updateProfile,
@@ -48,10 +49,12 @@ const fieldClass =
 // language (the things to change here), and the boards they can open with their
 // role on each.
 export const ProfileView = ({ remote = false, onOpenBoard, onSaved }: ProfileViewProps) => {
+  const t = useTexts()
   const [profile, setProfile] = useState<Profile | null>(remote ? null : demoProfile)
   const [nickname, setNickname] = useState('')
   const [language, setLanguage] = useState<Language>('en')
-  const [error, setError] = useState('')
+  // What failed, not its text: the message follows the user's language.
+  const [error, setError] = useState<keyof Texts['profile']['errors'] | null>(null)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
 
@@ -65,19 +68,19 @@ export const ProfileView = ({ remote = false, onOpenBoard, onSaved }: ProfileVie
         setNickname(loaded.nickname ?? '')
         setLanguage(loaded.language)
       })
-      .catch(() => setError('Unable to load your profile.'))
+      .catch(() => setError('load'))
   }, [remote])
 
   if (!profile) {
     return (
       <div className='admin-page'>
-        <h1>Profile</h1>
+        <h1>{t.profile.title}</h1>
         {error ? (
           <p role='alert' className='text-sm font-semibold text-[var(--accent-red)]'>
-            {error}
+            {t.profile.errors[error]}
           </p>
         ) : (
-          <p>Loading...</p>
+          <p>{t.profile.loading}</p>
         )}
       </div>
     )
@@ -110,11 +113,11 @@ export const ProfileView = ({ remote = false, onOpenBoard, onSaved }: ProfileVie
       setProfile(next)
       setNickname(next.nickname ?? '')
       setLanguage(next.language)
-      setError('')
+      setError(null)
       setSaved(true)
       onSaved?.(next)
     } catch {
-      setError('Unable to save your profile. Please try again.')
+      setError('save')
     } finally {
       setSaving(false)
     }
@@ -123,7 +126,7 @@ export const ProfileView = ({ remote = false, onOpenBoard, onSaved }: ProfileVie
   return (
     <div className='space-y-6'>
       <section className='admin-page'>
-        <h1>Profile</h1>
+        <h1>{t.profile.title}</h1>
         <div className='flex flex-wrap items-center gap-4'>
           <Avatar name={name} pictureUrl={profile.pictureUrl} className='h-20 w-20 text-2xl' />
           <div className='min-w-0'>
@@ -131,25 +134,25 @@ export const ProfileView = ({ remote = false, onOpenBoard, onSaved }: ProfileVie
             <p className='!text-sm break-all'>{profile.email}</p>
             {profile.role ? (
               <span className={`${chipClass} mt-1 inline-block`}>
-                {profile.role === 'admin' ? 'Admin' : 'User'}
+                {t.roles[profile.role]}
               </span>
             ) : null}
           </div>
         </div>
         {profile.pictureUrl ? null : (
-          <p className='mt-3 !text-xs'>Your Google photo shows here once Google shares one at sign-in.</p>
+          <p className='mt-3 !text-xs'>{t.profile.photoHint}</p>
         )}
 
         <form onSubmit={(event) => void save(event)} className='mt-6 grid max-w-md gap-4'>
           <label className='grid gap-1 text-sm font-semibold text-[var(--navy-dark)]'>
-            Email
+            {t.users.email}
             <input value={profile.email ?? ''} readOnly disabled className={`${fieldClass} disabled:bg-black/5 disabled:text-[var(--gray-text)]`} />
             <span className='text-xs font-normal text-[var(--gray-text)]'>
-              The Google account you sign in with. It cannot be changed.
+              {t.profile.emailHint}
             </span>
           </label>
           <label className='grid gap-1 text-sm font-semibold text-[var(--navy-dark)]'>
-            Nickname
+            {t.users.nickname}
             <input
               value={nickname}
               onChange={(event) => {
@@ -161,12 +164,12 @@ export const ProfileView = ({ remote = false, onOpenBoard, onSaved }: ProfileVie
               className={fieldClass}
             />
             <span className='flex items-start justify-between gap-3 text-xs font-normal text-[var(--gray-text)]'>
-              <span>Shown instead of your email across Mission Board. Leave it empty to show your email.</span>
+              <span>{t.profile.nicknameHint}</span>
               <Counter length={nickname.length} max={NICKNAME_MAX_LENGTH} />
             </span>
           </label>
           <label className='grid gap-1 text-sm font-semibold text-[var(--navy-dark)]'>
-            Language
+            {t.users.language}
             <select
               value={language}
               onChange={(event) => {
@@ -182,7 +185,7 @@ export const ProfileView = ({ remote = false, onOpenBoard, onSaved }: ProfileVie
               ))}
             </select>
             <span className='text-xs font-normal text-[var(--gray-text)]'>
-              The language Mission Board uses for you.
+              {t.profile.languageHint}
             </span>
           </label>
           <div className='flex items-center gap-3'>
@@ -191,12 +194,12 @@ export const ProfileView = ({ remote = false, onOpenBoard, onSaved }: ProfileVie
               disabled={!canSave}
               className='rounded-full bg-[var(--secondary-purple)] px-4 py-2 text-xs font-semibold uppercase tracking-wide text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40'
             >
-              Save
+              {t.common.save}
             </button>
-            {saved ? <span role='status' className='text-xs font-semibold text-[var(--accent-green)]'>Saved.</span> : null}
+            {saved ? <span role='status' className='text-xs font-semibold text-[var(--accent-green)]'>{t.profile.saved}</span> : null}
             {error ? (
               <span role='alert' className='text-xs font-semibold text-[var(--accent-red)]'>
-                {error}
+                {t.profile.errors[error]}
               </span>
             ) : null}
           </div>
@@ -204,13 +207,13 @@ export const ProfileView = ({ remote = false, onOpenBoard, onSaved }: ProfileVie
       </section>
 
       <section className='admin-page'>
-        <h1>Your boards</h1>
+        <h1>{t.profile.boards}</h1>
         <table className='users-table'>
           <thead>
             <tr>
-              <th>Board</th>
-              <th>Role</th>
-              <th>Owner</th>
+              <th>{t.profile.board}</th>
+              <th>{t.users.role}</th>
+              <th>{t.sharing.owner}</th>
             </tr>
           </thead>
           <tbody>
@@ -226,11 +229,11 @@ export const ProfileView = ({ remote = false, onOpenBoard, onSaved }: ProfileVie
                   </button>
                 </td>
                 <td>
-                  <span className={chipClass}>{board.isOwner ? 'Owner' : 'Member'}</span>
+                  <span className={chipClass}>{board.isOwner ? t.sharing.owner : t.profile.member}</span>
                 </td>
                 <td className='text-sm'>
                   {board.isOwner ? (
-                    'You'
+                    t.profile.you
                   ) : (
                     <span title={board.ownerEmail}>{displayName(board.ownerEmail, board.ownerNickname)}</span>
                   )}

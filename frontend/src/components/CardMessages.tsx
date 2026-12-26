@@ -12,7 +12,7 @@ import clsx from 'clsx'
 import { Counter } from '@/components/Counter'
 import { MarkdownContent } from '@/components/MarkdownContent'
 import { PersonName } from '@/components/PersonName'
-import { useTexts, type Texts } from '@/i18n'
+import { useLanguage, useTexts, type Texts } from '@/i18n'
 import { CARD_MESSAGE_MAX_LENGTH } from '@/lib/cardEditor'
 import { formatDateTime } from '@/lib/dates'
 import type { CardMessage, MessagesSource } from '@/lib/messages'
@@ -44,6 +44,7 @@ const canSend = (text: string) =>
 // edited or deleted.
 export const CardMessages = ({ cardId, source, onCountChange, onDirtyChange }: CardMessagesProps) => {
   const t = useTexts()
+  const language = useLanguage()
   const [messages, setMessages] = useState<CardMessage[] | null>(null)
   // What failed, not its text: the message follows the user's language.
   const [error, setError] = useState<keyof Texts['messages']['errors'] | null>(null)
@@ -173,9 +174,9 @@ export const CardMessages = ({ cardId, source, onCountChange, onDirtyChange }: C
                   nickname={message.authorNickname}
                   className='font-semibold text-[var(--navy-dark)]'
                 />{' '}
-                @ {formatDateTime(message.createdAt)}
+                @ {formatDateTime(message.createdAt, language)}
                 {message.editedAt ? (
-                  <span title={t.messages.editedOn(formatDateTime(message.editedAt))}>
+                  <span title={t.messages.editedOn(formatDateTime(message.editedAt, language))}>
                     {' '}
                     · {t.messages.edited}
                   </span>

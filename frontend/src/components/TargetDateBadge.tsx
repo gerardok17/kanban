@@ -1,7 +1,7 @@
 'use client'
 
 import clsx from 'clsx'
-import { useTexts } from '@/i18n'
+import { useLanguage, useTexts } from '@/i18n'
 import { formatTargetDate, targetDateStatus, type TargetDateStatus } from '@/lib/dates'
 
 type TargetDateBadgeProps = {
@@ -23,7 +23,7 @@ const STATUS_STYLES: Record<TargetDateStatus, string> = {
 export const TargetDateBadge = ({ targetDate, finished = false, className }: TargetDateBadgeProps) => {
   const t = useTexts()
   const status = finished ? 'upcoming' : targetDateStatus(targetDate)
-  const label = formatTargetDate(targetDate)
+  const label = formatTargetDate(targetDate, useLanguage())
   const word = { overdue: t.card.overdue, soon: t.card.dueSoon, upcoming: '' }[status]
   return (
     <span

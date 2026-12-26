@@ -4,13 +4,12 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { LabelChip } from '@/components/LabelChip'
-import { useTexts, type Texts } from '@/i18n'
+import { serverReason, useTexts, type ServerReason, type Texts } from '@/i18n'
 import {
   createLabel,
   deleteLabel,
   listLabels,
   updateLabel,
-  type ApiError,
 } from '@/lib/api'
 import {
   LABEL_COLORS,
@@ -30,8 +29,8 @@ type LabelsSelectorProps = {
 // The label being added (no id yet) or edited.
 type LabelDraft = { id: string | null; name: string; color: LabelColor }
 
-// What failed, or the server's own explanation.
-type LabelsError = keyof Texts['labels']['errors'] | { detail: string }
+// What failed, or why the server refused.
+type LabelsError = keyof Texts['labels']['errors'] | ServerReason
 
 // The board's labels, left of "Shared with". Everyone who can open the board
 // manages them. Each color is used once, so a board has up to eight labels.
@@ -108,8 +107,7 @@ export const LabelsSelector = ({ boardId, onChange }: LabelsSelectorProps) => {
       setDraft(null)
       onChange?.()
     } catch (requestError) {
-      const { detail } = requestError as ApiError
-      setError(detail ? { detail } : 'save')
+      setError(serverReason(requestError) ?? 'save')
     } finally {
       setSubmitting(false)
     }
@@ -280,7 +278,7 @@ export const LabelsSelector = ({ boardId, onChange }: LabelsSelectorProps) => {
 
           {error ? (
             <p role='alert' className='px-4 pb-2 text-xs font-semibold text-[var(--accent-red)]'>
-              {typeof error === 'string' ? t.labels.errors[error] : error.detail}
+              {{ ...t.server, ...t.labels.errors }[error]}
             </p>
           ) : null}
 

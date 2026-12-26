@@ -2,6 +2,7 @@
 
 import { useEffect, useEffectEvent, useState } from 'react'
 import clsx from 'clsx'
+import { useTexts } from '@/i18n'
 import { samAvatarUrl } from '@/lib/api'
 
 // Local demo mode has no backend to ask for the avatar, so it looks in a
@@ -64,6 +65,7 @@ type SamAssistantProps = { remote: boolean }
 // SAM's corner of the app: a floating button on every signed-in page that opens
 // a small chat panel. The assistant itself is not built yet, so SAM says so.
 export const SamAssistant = ({ remote }: SamAssistantProps) => {
+  const t = useTexts()
   const [open, setOpen] = useState(false)
   const [typing, setTyping] = useState(true)
 
@@ -116,12 +118,12 @@ export const SamAssistant = ({ remote }: SamAssistantProps) => {
             <SamFace remote={remote} className='h-9 w-9' />
             <div className='min-w-0 flex-1'>
               <p className='font-display text-sm font-semibold'>SAM</p>
-              <p className='text-xs text-white/60'>Your mission assistant</p>
+              <p className='text-xs text-white/60'>{t.sam.role}</p>
             </div>
             <button
               type='button'
               onClick={() => setOpen(false)}
-              aria-label='Close SAM'
+              aria-label={t.sam.close}
               className='rounded-full p-1.5 text-white/60 transition hover:bg-white/10 hover:text-white'
             >
               <svg
@@ -145,7 +147,7 @@ export const SamAssistant = ({ remote }: SamAssistantProps) => {
               <div
                 className='flex items-center gap-1 rounded-2xl rounded-tl-sm bg-white/10 px-3 py-3'
                 role='status'
-                aria-label='SAM is typing'
+                aria-label={t.sam.typing}
               >
                 {[0, 150, 300].map((delay) => (
                   <span
@@ -157,7 +159,7 @@ export const SamAssistant = ({ remote }: SamAssistantProps) => {
               </div>
             ) : (
               <p className='rounded-2xl rounded-tl-sm bg-white/10 px-3 py-2 text-sm leading-relaxed'>
-                SAM is coming soon.
+                {t.sam.comingSoon}
               </p>
             )}
           </div>
@@ -166,14 +168,14 @@ export const SamAssistant = ({ remote }: SamAssistantProps) => {
             <input
               type='text'
               disabled
-              placeholder='Ask SAM… (coming soon)'
-              aria-label='Message SAM'
+              placeholder={t.sam.ask}
+              aria-label={t.sam.message}
               className='min-w-0 flex-1 rounded-full border border-white/10 bg-white/5 px-3 py-2 text-sm text-white placeholder:text-white/40 disabled:cursor-not-allowed'
             />
             <button
               type='button'
               disabled
-              aria-label='Send'
+              aria-label={t.messages.send}
               className='rounded-full bg-[var(--accent-yellow)] p-2 text-[#032147] disabled:cursor-not-allowed disabled:opacity-40'
             >
               <svg
@@ -195,7 +197,7 @@ export const SamAssistant = ({ remote }: SamAssistantProps) => {
       <button
         type='button'
         onClick={toggle}
-        aria-label={open ? 'Close SAM' : 'Open SAM'}
+        aria-label={open ? t.sam.close : t.sam.open}
         aria-expanded={open}
         className='pointer-events-auto rounded-full border border-[var(--card-border-light)] bg-[var(--sam-avatar-bg)] shadow-[0_8px_24px_rgba(0,0,0,0.5)] backdrop-blur transition hover:scale-105 hover:border-[var(--accent-yellow)] focus-visible:border-[var(--accent-yellow)] focus-visible:outline-none'
       >

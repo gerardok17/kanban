@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState, type DragEvent } from 'rea
 import { createPortal } from 'react-dom'
 import clsx from 'clsx'
 import { PersonName } from '@/components/PersonName'
-import { useTexts, type Texts } from '@/i18n'
+import { useLanguage, useTexts, type Texts } from '@/i18n'
 import type { ApiError } from '@/lib/api'
 import { formatDateTime } from '@/lib/dates'
 import {
@@ -27,13 +27,20 @@ type CardFilesProps = {
   onCountChange: (count: number) => void
 }
 
-// A file on its way up, or one that was refused: by the checks here, by the
-// server (with its own explanation), or because the upload itself failed.
+// The server checks the same limits, and answers with these codes.
+const SERVER_PROBLEMS: Record<string, AttachmentProblem> = {
+  file_type: 'type',
+  file_too_big: 'size',
+  card_full: 'full',
+}
+
+// A file on its way up, or one that was refused (here or by the server), or
+// whose upload failed.
 type Upload = {
   key: number
   name: string
   progress: number
-  error?: AttachmentProblem | 'failed' | { detail: string }
+  error?: AttachmentProblem | 'failed'
 }
 
 const smallButtonClass =
@@ -54,6 +61,7 @@ const FileIcon = () => (
 // tab. Uploads run one at a time and keep going if the dialog closes.
 export const CardFiles = ({ cardId, source, active, onCountChange }: CardFilesProps) => {
   const t = useTexts()
+  const language = useLanguage()
   const [files, setFiles] = useState<CardAttachment[] | null>(null)
   // What failed, not its text: the message follows the user's language.
   const [error, setError] = useState<keyof Texts['files']['errors'] | null>(null)
@@ -127,8 +135,8 @@ export const CardFiles = ({ cardId, source, active, onCountChange }: CardFilesPr
         received(await source.upload(cardId, file, (progress) => updateUpload(key, { progress })))
         setUploads((prev) => prev.filter((upload) => upload.key !== key))
       } catch (uploadError) {
-        const { detail } = uploadError as ApiError
-        updateUpload(key, { error: detail ? { detail } : 'failed' })
+        const { code } = uploadError as ApiError
+        updateUpload(key, { error: SERVER_PROBLEMS[code ?? ''] ?? 'failed' })
       }
     }
   }
@@ -185,12 +193,8 @@ export const CardFiles = ({ cardId, source, active, onCountChange }: CardFilesPr
   const full = count >= ATTACHMENTS_PER_CARD
   const images = (files ?? []).filter(isImage)
 
-  const uploadErrorText = (reason: NonNullable<Upload['error']>) => {
-    if (typeof reason === 'object') {
-      return reason.detail
-    }
-    return reason === 'failed' ? t.files.errors.upload : t.files.problems[reason]
-  }
+  const uploadErrorText = (reason: NonNullable<Upload['error']>) =>
+    reason === 'failed' ? t.files.errors.upload : t.files.problems[reason]
 
   return (
     <div className='space-y-3'>
@@ -326,7 +330,7 @@ export const CardFiles = ({ cardId, source, active, onCountChange }: CardFilesPr
                     {formatFileSize(file.size)} ·{' '}
                     <PersonName email={file.uploader} nickname={file.uploaderNickname} />
                   </p>
-                  <p className='text-[11px] text-[var(--gray-text)]'>{formatDateTime(file.createdAt)}</p>
+                  <p className='text-[11px] text-[var(--gray-text)]'>{formatDateTime(file.createdAt, language)}</p>
                   {confirmingDeleteId === file.id ? (
                     <div className='mt-auto flex items-center gap-1 pt-1 text-[11px] text-[var(--gray-text)]'>
                       {t.files.confirmDelete}

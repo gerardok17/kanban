@@ -143,14 +143,16 @@ def test_share_requests_are_validated() -> None:
 
     unknown = client.post(members_url, json={"email": "nobody@example.com"})
     assert unknown.status_code == 422
-    assert unknown.json()["detail"] == (
-        "This email hasn't been added as a user yet. Only an admin can add users."
-    )
-    assert client.post(members_url, json={"email": owner}).json()["detail"] == "You already own this board."
+    # The code is what the app translates; the English detail is for other clients.
+    assert unknown.json() == {
+        "detail": "This email hasn't been added as a user yet. Only an admin can add users.",
+        "code": "share_not_a_user",
+    }
+    assert client.post(members_url, json={"email": owner}).json()["code"] == "share_own_board"
     assert client.post(members_url, json={"email": member}).status_code == 201
     duplicate = client.post(members_url, json={"email": member})
     assert duplicate.status_code == 422
-    assert duplicate.json()["detail"] == "This board is already shared with that email."
+    assert duplicate.json()["code"] == "share_already_shared"
 
     # Someone who cannot open the board learns nothing about it.
     as_user(stranger)
@@ -352,7 +354,7 @@ def test_label_rules() -> None:
         assert client.post(url, json={"name": "Same", "color": color}).status_code == 201
     ninth = client.post(url, json={"name": "Ninth", "color": "red"})
     assert ninth.status_code == 422
-    assert ninth.json()["detail"] == "That color is already used on this board."
+    assert ninth.json()["code"] == "label_color_taken"
 
     # Taking another label's color is refused; saving a label unchanged is fine.
     red = next(label for label in client.get(url).json() if label["color"] == "red")
@@ -598,9 +600,11 @@ def test_only_allowed_types_up_to_10_mb_and_20_per_card(uploads) -> None:
         response = upload(card_id, name, data)
         assert response.status_code == 415
         assert response.json()["detail"] == "Only PDF, PNG, JPG, GIF, or WEBP files can be attached"
+        assert response.json()["code"] == "file_type"
 
     too_big = PNG + b"x" * (attachments.ATTACHMENT_MAX_BYTES - len(PNG) + 1)
-    assert upload(card_id, "huge.png", too_big).status_code == 413
+    response = upload(card_id, "huge.png", too_big)
+    assert (response.status_code, response.json()["code"]) == (413, "file_too_big")
     at_limit = too_big[:-1]
     assert upload(card_id, "big.png", at_limit).status_code == 201
 
@@ -608,7 +612,7 @@ def test_only_allowed_types_up_to_10_mb_and_20_per_card(uploads) -> None:
         assert upload(card_id, f"file-{index}.png", PNG).status_code == 201
     response = upload(card_id, "one-more.png", PNG)
     assert response.status_code == 409
-    assert response.json()["detail"] == "A card can have at most 20 files"
+    assert response.json() == {"detail": "A card can have at most 20 files", "code": "card_full"}
     assert attachment_count(board_id, card_id) == attachments.ATTACHMENTS_PER_CARD
     assert len(list(uploads.iterdir())) == attachments.ATTACHMENTS_PER_CARD
 

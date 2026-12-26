@@ -8,7 +8,7 @@ from secrets import token_urlsafe
 
 from authlib.integrations.starlette_client import OAuth
 from fastapi import Cookie, FastAPI, File, HTTPException, Request, Response, UploadFile, status
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 from starlette.middleware.sessions import SessionMiddleware
@@ -25,6 +25,23 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="Project Management MVP", lifespan=lifespan)
+
+
+class RefusedError(HTTPException):
+    """A refusal the app explains to the user. The response carries a stable
+    `code` next to the English `detail`; the app has a text for each code, in
+    every language (frontend/src/i18n)."""
+
+    def __init__(self, status_code: int, code: str, detail: str) -> None:
+        super().__init__(status_code=status_code, detail=detail)
+        self.code = code
+
+
+@app.exception_handler(RefusedError)
+async def refused(_request: Request, error: RefusedError) -> JSONResponse:
+    return JSONResponse({"detail": error.detail, "code": error.code}, status_code=error.status_code)
+
+
 # In-memory session tokens mapped to their username (cleared on restart).
 sessions: dict[str, str] = {}
 
@@ -439,7 +456,7 @@ def share_board(
     except database.OwnerOnlyError as error:
         raise HTTPException(status_code=403, detail=str(error)) from error
     except database.ShareError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
+        raise RefusedError(422, error.code, str(error)) from error
     except ValueError as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
 
@@ -486,7 +503,7 @@ def create_label(
     try:
         return database.create_label(username, board_id, name, payload.color)
     except database.LabelError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
+        raise RefusedError(422, error.code, str(error)) from error
     except ValueError as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
 
@@ -505,7 +522,7 @@ def update_label(
     try:
         return database.update_label(username, board_id, label_id, name, payload.color)
     except database.LabelError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
+        raise RefusedError(422, error.code, str(error)) from error
     except ValueError as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
 
@@ -786,18 +803,18 @@ def add_card_attachment(
     username = require_session(session)
     data = file.file.read(attachments.ATTACHMENT_MAX_BYTES + 1)
     if len(data) > attachments.ATTACHMENT_MAX_BYTES:
-        raise HTTPException(status_code=413, detail="Files can be at most 10 MB")
+        raise RefusedError(413, "file_too_big", "Files can be at most 10 MB")
     content_type = attachments.sniff_content_type(data)
     if content_type is None:
-        raise HTTPException(
-            status_code=415, detail=f"Only {attachments.ALLOWED_TYPES} files can be attached"
+        raise RefusedError(
+            415, "file_type", f"Only {attachments.ALLOWED_TYPES} files can be attached"
         )
     try:
         return database.add_card_attachment(
             username, card_id, _attachment_filename(file.filename), content_type, data
         )
     except database.AttachmentLimitError as error:
-        raise HTTPException(status_code=409, detail=str(error)) from error
+        raise RefusedError(409, "card_full", str(error)) from error
     except ValueError as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
 

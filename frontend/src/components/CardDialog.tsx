@@ -12,7 +12,7 @@ import { MarkdownContent } from '@/components/MarkdownContent'
 import { PersonName } from '@/components/PersonName'
 import { RichTextEditor } from '@/components/RichTextEditor'
 import { TargetDateBadge } from '@/components/TargetDateBadge'
-import { columnName, useTexts } from '@/i18n'
+import { columnName, useLanguage, useTexts } from '@/i18n'
 import { CARD_DETAILS_MAX_LENGTH, CARD_TITLE_MAX_LENGTH } from '@/lib/cardEditor'
 import { formatDateTime } from '@/lib/dates'
 import { isDoneColumn, type Card, type Column } from '@/lib/kanban'
@@ -56,6 +56,7 @@ type CardDialogProps = {
 // not created yet.
 const CreatedLine = ({ card }: { card?: Card }) => {
   const t = useTexts()
+  const language = useLanguage()
   if (!card?.createdAt) {
     return null
   }
@@ -63,7 +64,7 @@ const CreatedLine = ({ card }: { card?: Card }) => {
     <p className='text-xs text-[var(--gray-text)]'>
       {t.cardDialog.createdBy}{' '}
       <PersonName email={card.createdBy} nickname={card.createdByNickname} />{' '}
-      @ {formatDateTime(card.createdAt)}.
+      @ {formatDateTime(card.createdAt, language)}.
     </p>
   )
 }

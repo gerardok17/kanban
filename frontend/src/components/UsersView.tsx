@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { UserDialog } from '@/components/UserDialog'
+import { useLanguage, useTexts, type Texts } from '@/i18n'
 import {
   createUser,
   deleteUser,
@@ -12,7 +13,7 @@ import {
   type UserChanges,
   type UserValues,
 } from '@/lib/api'
-import { LANGUAGES } from '@/lib/languages'
+import { LANGUAGES, LOCALES } from '@/lib/languages'
 
 // Admin-only: AppShell shows this view to admins, and the API enforces it.
 
@@ -33,9 +34,12 @@ export const UsersView = ({
   currentEmail,
   onOwnChange,
 }: UsersViewProps) => {
+  const t = useTexts()
+  const locale = LOCALES[useLanguage()]
   const [users, setUsers] = useState<User[]>([])
   const [loading, setLoading] = useState(remote)
-  const [error, setError] = useState('')
+  // What failed, not its text: the message follows the user's language.
+  const [error, setError] = useState<keyof Texts['users']['errors'] | null>(null)
   const [userToDelete, setUserToDelete] = useState<User | null>(null)
   const [userToEdit, setUserToEdit] = useState<User | null>(null)
   const [showCreate, setShowCreate] = useState(false)
@@ -51,7 +55,7 @@ export const UsersView = ({
       .then((data) => setUsers(data))
       .catch((requestError: { name?: string }) => {
         if (requestError.name !== 'AbortError') {
-          setError('Unable to load users.')
+          setError('load')
         }
       })
       .finally(() => setLoading(false))
@@ -62,9 +66,9 @@ export const UsersView = ({
     try {
       const next = await deleteUser(user.id)
       setUsers(next)
-      setError('')
+      setError(null)
     } catch {
-      setError('Unable to delete that user.')
+      setError('delete')
     } finally {
       setUserToDelete(null)
     }
@@ -72,7 +76,7 @@ export const UsersView = ({
 
   const handleCreate = async (values: UserValues) => {
     setUsers(await createUser(values))
-    setError('')
+    setError(null)
   }
 
   // Sends only what changed, so it never undoes someone else's change to the
@@ -93,7 +97,7 @@ export const UsersView = ({
     }
     const next = await updateUser(user.id, changes)
     setUsers(next)
-    setError('')
+    setError(null)
     const own = next.find(isSelf)
     if (own && own.id === user.id) {
       onOwnChange?.(own)
@@ -105,10 +109,10 @@ export const UsersView = ({
   // The API enforces both rules too.
   const roleLockedReason = (user: User) => {
     if (user.id === users[0]?.id) {
-      return 'The owner is always an admin.'
+      return t.users.ownerIsAdmin
     }
     return isSelf(user) && user.role === 'admin'
-      ? 'You cannot remove your own admin role.'
+      ? t.users.ownAdminRole
       : undefined
   }
 
@@ -117,19 +121,19 @@ export const UsersView = ({
       <button
         type='button'
         onClick={() => setUserToEdit(user)}
-        aria-label={`Edit ${user.email ?? user.username}`}
+        aria-label={t.users.edit(user.email ?? user.username)}
         className='mr-2 rounded-full bg-[var(--primary-blue)] px-3 py-1.5 text-xs font-semibold text-white transition hover:opacity-90'
       >
-        Edit
+        {t.common.edit}
       </button>
       <button
         type='button'
         onClick={() => setUserToDelete(user)}
         disabled={index === 0}
-        aria-label={`Delete ${user.email ?? user.username}`}
+        aria-label={t.users.delete(user.email ?? user.username)}
         className='rounded-full bg-[var(--accent-red)] px-3 py-1.5 text-xs font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40'
       >
-        Delete
+        {t.common.delete}
       </button>
     </>
   )
@@ -137,31 +141,31 @@ export const UsersView = ({
   return (
     <div className='admin-page'>
       <div className='flex items-center justify-between gap-3'>
-        <h1 className='!mb-0 !border-0 !pb-0'>Users</h1>
+        <h1 className='!mb-0 !border-0 !pb-0'>{t.users.title}</h1>
         {remote ? (
           <button
             type='button'
             onClick={() => setShowCreate(true)}
             className='rounded-full bg-[var(--secondary-purple)] px-4 py-2 text-sm font-semibold text-white transition hover:brightness-110'
           >
-            Add user
+            {t.users.addUser}
           </button>
         ) : null}
       </div>
 
       {error ? (
         <p role='alert' className='mt-4 text-sm font-semibold text-[var(--accent-red)]'>
-          {error}
+          {t.users.errors[error]}
         </p>
       ) : null}
 
       {/* The table needs about 1000px, so smaller screens get a list. */}
       {loading ? (
-        <p className='mt-4'>Loading...</p>
+        <p className='mt-4'>{t.users.loading}</p>
       ) : (
         <>
           <ul
-            aria-label='Users'
+            aria-label={t.users.title}
             className='mt-6 divide-y divide-black/5 border-t border-black/5 lg:hidden'
           >
             {users.map((user, index) => {
@@ -180,7 +184,7 @@ export const UsersView = ({
                         {user.language}
                       </span>
                       <span className={chipClass}>
-                        {user.role === 'admin' ? 'Admin' : 'User'}
+                        {t.roles[user.role]}
                       </span>
                     </span>
                   </div>
@@ -192,7 +196,7 @@ export const UsersView = ({
                   <div className='mt-1 flex flex-wrap items-center justify-between gap-2'>
                     <span className='text-xs text-[var(--gray-text)]'>
                       {user.created_at
-                        ? `Added ${new Date(user.created_at).toLocaleDateString()}`
+                        ? t.users.added(new Date(user.created_at).toLocaleDateString(locale))
                         : ''}
                     </span>
                     <div className='whitespace-nowrap'>
@@ -206,13 +210,13 @@ export const UsersView = ({
           <table className='users-table mt-6 max-lg:hidden'>
             <thead>
               <tr>
-                <th>ID</th>
-                <th>Email</th>
-                <th>Nickname</th>
-                <th>Role</th>
-                <th>Language</th>
-                <th>Created</th>
-                <th>Action</th>
+                <th>{t.users.number}</th>
+                <th>{t.users.email}</th>
+                <th>{t.users.nickname}</th>
+                <th>{t.users.role}</th>
+                <th>{t.users.language}</th>
+                <th>{t.users.created}</th>
+                <th>{t.users.actions}</th>
               </tr>
             </thead>
             <tbody>
@@ -222,12 +226,12 @@ export const UsersView = ({
                   <td>{user.email ?? user.username}</td>
                   <td>{user.nickname ?? ''}</td>
                   <td>
-                    {user.role === 'admin' ? 'Admin' : 'User'}
+                    {t.roles[user.role]}
                   </td>
                   <td>{LANGUAGES[user.language]}</td>
                   <td>
                     {user.created_at
-                      ? new Date(user.created_at).toLocaleString()
+                      ? new Date(user.created_at).toLocaleString(locale)
                       : ''}
                   </td>
                   <td className='whitespace-nowrap'>
@@ -242,14 +246,14 @@ export const UsersView = ({
 
       <ConfirmDialog
         open={userToDelete !== null}
-        title='Delete user'
+        title={t.users.deleteTitle}
         message={
           userToDelete
-            ? `"${userToDelete.email ?? userToDelete.username}" will be permanently removed, along with their boards — including boards they shared with others.`
+            ? t.users.deleteMessage(userToDelete.email ?? userToDelete.username)
             : ''
         }
-        confirmLabel='Delete'
-        cancelLabel='Cancel'
+        confirmLabel={t.common.delete}
+        cancelLabel={t.common.cancel}
         onConfirm={() => {
           if (userToDelete) {
             void handleDelete(userToDelete)
