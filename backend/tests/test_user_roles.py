@@ -34,7 +34,9 @@ def fake_database(monkeypatch: pytest.MonkeyPatch) -> dict[str, list]:
     monkeypatch.setattr(
         main.database,
         "create_allowlisted_user",
-        lambda user_id, email, role, nickname: calls["create"].append((email, role, nickname)),
+        lambda user_id, email, role, nickname, language: calls["create"].append(
+            (email, role, nickname, language)
+        ),
     )
     monkeypatch.setattr(main.database, "update_user", update)
     monkeypatch.setattr(main.database, "delete_user", delete)
@@ -77,13 +79,13 @@ def test_user_administration_is_admin_only(
 def test_admin_adds_a_user_with_the_chosen_role(fake_database: dict[str, list]) -> None:
     sign_in_as("owner-token")
     assert client.post("/api/users", json={"email": "New@Example.com", "role": "admin"}).status_code == 201
-    assert fake_database["create"] == [("new@example.com", "admin", None)]
+    assert fake_database["create"] == [("new@example.com", "admin", None, "en")]
 
 
 def test_new_users_default_to_the_user_role(fake_database: dict[str, list]) -> None:
     sign_in_as("owner-token")
     client.post("/api/users", json={"email": "new@example.com"})
-    assert fake_database["create"] == [("new@example.com", "user", None)]
+    assert fake_database["create"] == [("new@example.com", "user", None, "en")]
 
 
 def test_unknown_roles_are_rejected() -> None:
@@ -156,7 +158,7 @@ def test_admin_sets_a_nickname_when_adding_a_user(fake_database: dict[str, list]
     sign_in_as("owner-token")
     body = {"email": "new@example.com", "nickname": "  Vetra "}
     assert client.post("/api/users", json=body).status_code == 201
-    assert fake_database["create"] == [("new@example.com", "user", "Vetra")]
+    assert fake_database["create"] == [("new@example.com", "user", "Vetra", "en")]
 
 
 @pytest.mark.parametrize(
@@ -165,8 +167,9 @@ def test_admin_sets_a_nickname_when_adding_a_user(fake_database: dict[str, list]
         ({"nickname": "  Vetra "}, {"nickname": "Vetra"}),
         ({"nickname": "   "}, {"nickname": None}),
         ({"nickname": "Vetra", "role": "admin"}, {"nickname": "Vetra", "role": "admin"}),
+        ({"language": "es"}, {"language": "es"}),
     ],
-    ids=["set", "clear", "both"],
+    ids=["set", "clear", "both", "language"],
 )
 def test_admin_edits_only_the_fields_sent(
     body: dict, changes: dict, fake_database: dict[str, list]
@@ -181,4 +184,17 @@ def test_admins_follow_the_nickname_rules(nickname: str, fake_database: dict[str
     sign_in_as("owner-token")
     assert client.post("/api/users", json={"email": "n@example.com", "nickname": nickname}).status_code == 422
     assert client.patch("/api/users/user-2", json={"nickname": nickname}).status_code == 422
+    assert fake_database == {"create": [], "update": [], "delete": []}
+
+
+def test_admin_chooses_the_language_of_a_new_user(fake_database: dict[str, list]) -> None:
+    sign_in_as("owner-token")
+    assert client.post("/api/users", json={"email": "new@example.com", "language": "es"}).status_code == 201
+    assert fake_database["create"] == [("new@example.com", "user", None, "es")]
+
+
+def test_unknown_languages_are_rejected(fake_database: dict[str, list]) -> None:
+    sign_in_as("owner-token")
+    assert client.post("/api/users", json={"email": "new@example.com", "language": "fr"}).status_code == 422
+    assert client.patch("/api/users/user-2", json={"language": "fr"}).status_code == 422
     assert fake_database == {"create": [], "update": [], "delete": []}

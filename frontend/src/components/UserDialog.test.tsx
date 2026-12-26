@@ -9,6 +9,7 @@ const friend: User = {
   email: 'friend@example.com',
   nickname: 'Ryder',
   role: 'user',
+  language: 'es',
   created_at: null,
 }
 
@@ -21,10 +22,12 @@ describe('UserDialog', () => {
     expect(screen.getByLabelText('Role')).toHaveValue('user')
     await userEvent.type(screen.getByLabelText('Email'), 'new@example.com')
     await userEvent.type(screen.getByLabelText('Nickname'), '  Vetra ')
+    expect(screen.getByLabelText('Language')).toHaveValue('en')
     await userEvent.selectOptions(screen.getByLabelText('Role'), 'admin')
+    await userEvent.selectOptions(screen.getByLabelText('Language'), 'Español')
     await userEvent.click(screen.getByRole('button', { name: 'Add' }))
 
-    expect(onSave).toHaveBeenCalledWith({ email: 'new@example.com', nickname: 'Vetra', role: 'admin' })
+    expect(onSave).toHaveBeenCalledWith({ email: 'new@example.com', nickname: 'Vetra', role: 'admin', language: 'es' })
     expect(onClose).toHaveBeenCalled()
   })
 
@@ -64,7 +67,7 @@ describe('UserDialog', () => {
     expect(onClose).toHaveBeenCalledTimes(2)
   })
 
-  it('edits the nickname and role, with the email fixed', async () => {
+  it('edits the nickname, role, and language, with the email fixed', async () => {
     const onSave = vi.fn().mockResolvedValue(undefined)
     const onClose = vi.fn()
     render(<UserDialog user={friend} onSave={onSave} onClose={onClose} />)
@@ -77,9 +80,11 @@ describe('UserDialog', () => {
 
     await userEvent.clear(screen.getByLabelText('Nickname'))
     await userEvent.selectOptions(screen.getByLabelText('Role'), 'admin')
+    expect(screen.getByLabelText('Language')).toHaveValue('es')
+    await userEvent.selectOptions(screen.getByLabelText('Language'), 'English')
     await userEvent.click(save)
 
-    expect(onSave).toHaveBeenCalledWith({ email: 'friend@example.com', nickname: '', role: 'admin' })
+    expect(onSave).toHaveBeenCalledWith({ email: 'friend@example.com', nickname: '', role: 'admin', language: 'en' })
     expect(onClose).toHaveBeenCalled()
   })
 

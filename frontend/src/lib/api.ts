@@ -1,6 +1,7 @@
 import type { BoardData } from "@/lib/kanban";
 import type { Label, LabelColor } from "@/lib/labels";
 import type { AttachmentsSource, CardAttachment } from "@/lib/attachments";
+import type { Language } from "@/lib/languages";
 import type { CardMessage, MessagesSource } from "@/lib/messages";
 
 // `detail` carries the server's human-readable reason when it sends one (e.g.
@@ -179,6 +180,7 @@ export type User = {
   email: string | null;
   nickname: string | null;
   role: Role;
+  language: Language;
   created_at: string | null;
 };
 
@@ -188,14 +190,21 @@ export const listUsers = (signal?: AbortSignal) =>
 // User administration is admin-only. Create, update, and delete return the
 // refreshed user list. Users are added by email (the Google sign-in allowlist);
 // no password is stored.
-export const createUser = (email: string, role: Role, nickname: string) =>
+export type UserValues = {
+  email: string;
+  nickname: string;
+  role: Role;
+  language: Language;
+};
+
+export const createUser = (values: UserValues) =>
   request<User[]>("/api/users", {
     method: "POST",
-    body: JSON.stringify({ email, role, nickname }),
+    body: JSON.stringify(values),
   });
 
 // Omitted fields keep their value; an empty nickname shows the email again.
-export type UserChanges = { role?: Role; nickname?: string };
+export type UserChanges = Partial<Omit<UserValues, "email">>;
 
 export const updateUser = (userId: string, changes: UserChanges) =>
   request<User[]>(`/api/users/${userId}`, {
