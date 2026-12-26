@@ -48,9 +48,9 @@ describe('UsersView', () => {
 
   it('edits a user, sending only what changed', async () => {
     vi.mocked(updateUser).mockResolvedValue([owner, { ...friend, nickname: 'Vetra' }])
-    const onOwnNicknameChange = vi.fn()
+    const onOwnChange = vi.fn()
     render(
-      <UsersView remote currentEmail='owner@example.com' onOwnNicknameChange={onOwnNicknameChange} />,
+      <UsersView remote currentEmail='owner@example.com' onOwnChange={onOwnChange} />,
     )
     await openEdit('friend@example.com')
     expect(screen.getByLabelText('Role')).toBeEnabled()
@@ -60,7 +60,7 @@ describe('UsersView', () => {
     expect(updateUser).toHaveBeenCalledWith('user-friend', { nickname: 'Vetra' })
     expect(await screen.findByRole('cell', { name: 'Vetra' })).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(onOwnNicknameChange).not.toHaveBeenCalled()
+    expect(onOwnChange).not.toHaveBeenCalled()
   })
 
   it('shows each language, and changes only that', async () => {
@@ -78,9 +78,9 @@ describe('UsersView', () => {
 
   it('keeps the owner an admin, and reports your own new nickname', async () => {
     vi.mocked(updateUser).mockResolvedValue([{ ...owner, nickname: 'Pathfinder' }, friend])
-    const onOwnNicknameChange = vi.fn()
+    const onOwnChange = vi.fn()
     render(
-      <UsersView remote currentEmail='owner@example.com' onOwnNicknameChange={onOwnNicknameChange} />,
+      <UsersView remote currentEmail='owner@example.com' onOwnChange={onOwnChange} />,
     )
     await openEdit('owner@example.com')
     expect(screen.getByLabelText('Role')).toBeDisabled()
@@ -88,7 +88,7 @@ describe('UsersView', () => {
     await userEvent.type(screen.getByLabelText('Nickname'), 'Pathfinder')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     expect(await screen.findByRole('cell', { name: 'Pathfinder' })).toBeInTheDocument()
-    expect(onOwnNicknameChange).toHaveBeenCalledWith('Pathfinder')
+    expect(onOwnChange).toHaveBeenCalledWith(expect.objectContaining({ nickname: 'Pathfinder' }))
   })
 
   it('does not let another admin remove their own role', async () => {

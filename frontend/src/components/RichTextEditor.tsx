@@ -5,6 +5,7 @@ import { Extension } from '@tiptap/core'
 import { Placeholder } from '@tiptap/extensions'
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
 import clsx from 'clsx'
+import { useTexts } from '@/i18n'
 import { cardEditorExtensions } from '@/lib/cardEditor'
 
 // Mod-Enter belongs to the dialog (save). Swallow it here so the editor does
@@ -24,7 +25,6 @@ type RichTextEditorProps = {
   onReady: (markdown: string) => void
   onChange: (markdown: string) => void
   ariaLabel: string
-  placeholder?: string
 }
 
 type ToolbarButtonProps = {
@@ -57,8 +57,8 @@ export const RichTextEditor = ({
   onReady,
   onChange,
   ariaLabel,
-  placeholder = 'Add a description...',
 }: RichTextEditorProps) => {
+  const t = useTexts()
   // Callbacks go through refs: useEditor only reads its options once.
   const onReadyRef = useRef(onReady)
   const onChangeRef = useRef(onChange)
@@ -70,7 +70,7 @@ export const RichTextEditor = ({
   const editor = useEditor({
     extensions: [
       ...cardEditorExtensions(),
-      Placeholder.configure({ placeholder }),
+      Placeholder.configure({ placeholder: t.editor.placeholder }),
       ReserveSubmitShortcut,
     ],
     content: initialMarkdown,
@@ -105,7 +105,7 @@ export const RichTextEditor = ({
       return
     }
     const previous = editor.getAttributes('link').href as string | undefined
-    const url = window.prompt('Link URL (leave empty to remove)', previous ?? 'https://')
+    const url = window.prompt(t.editor.linkPrompt, previous ?? 'https://')
     if (url === null) {
       return
     }
@@ -122,22 +122,22 @@ export const RichTextEditor = ({
       <div
         className='flex flex-wrap items-center gap-0.5 border-b border-[var(--stroke)] px-2 py-1'
         role='toolbar'
-        aria-label='Formatting'
+        aria-label={t.editor.formatting}
       >
-        <ToolbarButton label='Bold' active={!!active?.bold} onClick={() => editor?.chain().focus().toggleBold().run()}>
+        <ToolbarButton label={t.editor.bold} active={!!active?.bold} onClick={() => editor?.chain().focus().toggleBold().run()}>
           <strong>B</strong>
         </ToolbarButton>
-        <ToolbarButton label='Italic' active={!!active?.italic} onClick={() => editor?.chain().focus().toggleItalic().run()}>
+        <ToolbarButton label={t.editor.italic} active={!!active?.italic} onClick={() => editor?.chain().focus().toggleItalic().run()}>
           <em className='font-serif'>I</em>
         </ToolbarButton>
-        <ToolbarButton label='Strikethrough' active={!!active?.strike} onClick={() => editor?.chain().focus().toggleStrike().run()}>
+        <ToolbarButton label={t.editor.strikethrough} active={!!active?.strike} onClick={() => editor?.chain().focus().toggleStrike().run()}>
           <s>S</s>
         </ToolbarButton>
-        <ToolbarButton label='Inline code' active={!!active?.code} onClick={() => editor?.chain().focus().toggleCode().run()}>
+        <ToolbarButton label={t.editor.code} active={!!active?.code} onClick={() => editor?.chain().focus().toggleCode().run()}>
           <span className='font-mono text-xs'>{'</>'}</span>
         </ToolbarButton>
         <span className='mx-1 h-5 w-px bg-black/10' aria-hidden='true' />
-        <ToolbarButton label='Bullet list' active={!!active?.bulletList} onClick={() => editor?.chain().focus().toggleBulletList().run()}>
+        <ToolbarButton label={t.editor.bulletList} active={!!active?.bulletList} onClick={() => editor?.chain().focus().toggleBulletList().run()}>
           <svg viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2' strokeLinecap='round' className='h-4 w-4' aria-hidden='true'>
             <path d='M9 6h11M9 12h11M9 18h11' />
             <circle cx='4' cy='6' r='1' fill='currentColor' />
@@ -145,14 +145,14 @@ export const RichTextEditor = ({
             <circle cx='4' cy='18' r='1' fill='currentColor' />
           </svg>
         </ToolbarButton>
-        <ToolbarButton label='Numbered list' active={!!active?.orderedList} onClick={() => editor?.chain().focus().toggleOrderedList().run()}>
+        <ToolbarButton label={t.editor.numberedList} active={!!active?.orderedList} onClick={() => editor?.chain().focus().toggleOrderedList().run()}>
           <svg viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2' strokeLinecap='round' className='h-4 w-4' aria-hidden='true'>
             <path d='M10 6h10M10 12h10M10 18h10' />
             <path d='M4 5h1v4M4 9h2' strokeWidth='1.5' />
             <path d='M4 14h2l-2 3h2' strokeWidth='1.5' />
           </svg>
         </ToolbarButton>
-        <ToolbarButton label='Checklist' active={!!active?.taskList} onClick={() => editor?.chain().focus().toggleTaskList().run()}>
+        <ToolbarButton label={t.editor.checklist} active={!!active?.taskList} onClick={() => editor?.chain().focus().toggleTaskList().run()}>
           <svg viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2' strokeLinecap='round' strokeLinejoin='round' className='h-4 w-4' aria-hidden='true'>
             <rect x='3' y='4' width='6' height='6' rx='1' />
             <path d='m4.5 16 1.5 1.5 3-3' />
@@ -160,7 +160,7 @@ export const RichTextEditor = ({
           </svg>
         </ToolbarButton>
         <span className='mx-1 h-5 w-px bg-black/10' aria-hidden='true' />
-        <ToolbarButton label='Link' active={!!active?.link} onClick={editLink}>
+        <ToolbarButton label={t.editor.link} active={!!active?.link} onClick={editLink}>
           <svg viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2' strokeLinecap='round' strokeLinejoin='round' className='h-4 w-4' aria-hidden='true'>
             <path d='M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7' />
             <path d='M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7' />

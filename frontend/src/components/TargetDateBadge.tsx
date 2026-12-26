@@ -1,4 +1,7 @@
+'use client'
+
 import clsx from 'clsx'
+import { useTexts } from '@/i18n'
 import { formatTargetDate, targetDateStatus, type TargetDateStatus } from '@/lib/dates'
 
 type TargetDateBadgeProps = {
@@ -15,18 +18,13 @@ const STATUS_STYLES: Record<TargetDateStatus, string> = {
   upcoming: 'border-black/10 text-[var(--gray-text)]',
 }
 
-const STATUS_WORDS: Record<TargetDateStatus, string> = {
-  overdue: 'overdue',
-  soon: 'due soon',
-  upcoming: '',
-}
-
 // A card's target date: red once it has passed, yellow today and tomorrow,
 // plain before that. Outlined with a calendar, so it never reads as a label.
 export const TargetDateBadge = ({ targetDate, finished = false, className }: TargetDateBadgeProps) => {
+  const t = useTexts()
   const status = finished ? 'upcoming' : targetDateStatus(targetDate)
   const label = formatTargetDate(targetDate)
-  const word = STATUS_WORDS[status]
+  const word = { overdue: t.card.overdue, soon: t.card.dueSoon, upcoming: '' }[status]
   return (
     <span
       className={clsx(
@@ -34,7 +32,7 @@ export const TargetDateBadge = ({ targetDate, finished = false, className }: Tar
         STATUS_STYLES[status],
         className,
       )}
-      title={word ? `Target date: ${label} (${word})` : `Target date: ${label}`}
+      title={`${t.card.targetDate}: ${label}${word ? ` (${word})` : ''}`}
       data-status={status}
     >
       <svg
@@ -51,7 +49,7 @@ export const TargetDateBadge = ({ targetDate, finished = false, className }: Tar
         <path d='M16 2v4M8 2v4M3 10h18' />
       </svg>
       {/* Screen readers hear "Target date Dec 24th, overdue"; the color alone says nothing to them. */}
-      <span className='sr-only'>Target date </span>
+      <span className='sr-only'>{t.card.targetDate} </span>
       {label}
       {word ? <span className='sr-only'>, {word}</span> : null}
     </span>

@@ -49,19 +49,23 @@ export const ATTACHMENT_ACCEPT = Object.keys(ALLOWED)
 
 const extensionOf = (name: string) => name.split('.').pop()?.toLowerCase() ?? ''
 
-// Why a file cannot be attached, or null when it can. Pasted screenshots come
-// without a useful name, so their type is enough.
-export const attachmentProblem = (file: File) => {
+// Why a file cannot be attached ("full": the card has no room left). The texts
+// are in src/i18n.
+export type AttachmentProblem = 'type' | 'size' | 'empty' | 'full'
+
+// What is wrong with a file, or null when it can be attached. Pasted screenshots
+// come without a useful name, so their type is enough.
+export const attachmentProblem = (file: File): AttachmentProblem | null => {
   const allowed =
     Object.hasOwn(ALLOWED, extensionOf(file.name)) || Object.values(ALLOWED).includes(file.type)
   if (!allowed) {
-    return 'Only PDF, PNG, JPG, GIF, or WEBP files can be attached'
+    return 'type'
   }
   if (file.size > ATTACHMENT_MAX_BYTES) {
-    return 'Files can be at most 10 MB'
+    return 'size'
   }
   if (file.size === 0) {
-    return 'The file is empty'
+    return 'empty'
   }
   return null
 }
@@ -91,9 +95,9 @@ export const createDemoAttachments = (): AttachmentsSource => {
   return {
     list: snapshot,
     upload: (cardId, file, onProgress) => {
-      const problem = attachmentProblem(file)
-      if (problem || list(cardId).length >= ATTACHMENTS_PER_CARD) {
-        return Promise.reject(new Error(problem ?? 'A card can have at most 20 files'))
+      // CardFiles checks the limits before uploading; this only guards the demo.
+      if (attachmentProblem(file) || list(cardId).length >= ATTACHMENTS_PER_CARD) {
+        return Promise.reject(new Error())
       }
       const id = createId('att')
       urls[id] = URL.createObjectURL(file)

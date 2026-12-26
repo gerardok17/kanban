@@ -12,6 +12,7 @@ import clsx from 'clsx'
 import { Counter } from '@/components/Counter'
 import { MarkdownContent } from '@/components/MarkdownContent'
 import { PersonName } from '@/components/PersonName'
+import { useTexts, type Texts } from '@/i18n'
 import { CARD_MESSAGE_MAX_LENGTH } from '@/lib/cardEditor'
 import { formatDateTime } from '@/lib/dates'
 import type { CardMessage, MessagesSource } from '@/lib/messages'
@@ -42,8 +43,10 @@ const canSend = (text: string) =>
 // rendered without HTML like card descriptions. Only your own messages can be
 // edited or deleted.
 export const CardMessages = ({ cardId, source, onCountChange, onDirtyChange }: CardMessagesProps) => {
+  const t = useTexts()
   const [messages, setMessages] = useState<CardMessage[] | null>(null)
-  const [error, setError] = useState('')
+  // What failed, not its text: the message follows the user's language.
+  const [error, setError] = useState<keyof Texts['messages']['errors'] | null>(null)
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState<{ id: string; body: string; original: string } | null>(
@@ -67,11 +70,11 @@ export const CardMessages = ({ cardId, source, onCountChange, onDirtyChange }: C
     try {
       const thread = await change()
       setMessages(thread)
-      setError('')
+      setError(null)
       onCountChange(thread.length)
       return true
     } catch {
-      setError('Unable to update the messages. Please try again.')
+      setError('update')
       return false
     } finally {
       setBusy(false)
@@ -90,7 +93,7 @@ export const CardMessages = ({ cardId, source, onCountChange, onDirtyChange }: C
       })
       .catch(() => {
         if (active) {
-          setError('Unable to load the messages. Please try again.')
+          setError('load')
         }
       })
     return () => {
@@ -144,14 +147,14 @@ export const CardMessages = ({ cardId, source, onCountChange, onDirtyChange }: C
       {/* Same footprint as the description box: a long thread scrolls inside. */}
       <ol
         ref={listRef}
-        aria-label='Messages'
+        aria-label={t.messages.title}
         className='max-h-[40vh] min-h-[12rem] space-y-2 overflow-y-auto rounded-xl border border-[var(--stroke)] bg-white/60 p-2'
       >
         {messages === null && !error ? (
-          <li className='px-1 py-1 text-sm text-black/40'>Loading messages...</li>
+          <li className='px-1 py-1 text-sm text-black/40'>{t.messages.loading}</li>
         ) : null}
         {messages?.length === 0 ? (
-          <li className='px-1 py-1 text-sm text-black/40'>No messages yet.</li>
+          <li className='px-1 py-1 text-sm text-black/40'>{t.messages.empty}</li>
         ) : null}
         {messages?.map((message) => (
           <li
@@ -172,27 +175,30 @@ export const CardMessages = ({ cardId, source, onCountChange, onDirtyChange }: C
                 />{' '}
                 @ {formatDateTime(message.createdAt)}
                 {message.editedAt ? (
-                  <span title={`Edited ${formatDateTime(message.editedAt)}`}> · edited</span>
+                  <span title={t.messages.editedOn(formatDateTime(message.editedAt))}>
+                    {' '}
+                    · {t.messages.edited}
+                  </span>
                 ) : null}
               </p>
               {message.mine && editing?.id !== message.id ? (
                 confirmingDeleteId === message.id ? (
                   <div className='flex items-center gap-1 text-xs text-[var(--gray-text)]'>
-                    Delete this message?
+                    {t.messages.confirmDelete}
                     <button
                       type='button'
                       onClick={() => void remove(message.id)}
                       disabled={busy}
                       className='rounded-full px-2 py-0.5 text-xs font-semibold text-[var(--accent-red)] transition hover:bg-[var(--accent-red)]/10'
                     >
-                      Delete
+                      {t.common.delete}
                     </button>
                     <button
                       type='button'
                       onClick={() => setConfirmingDeleteId(null)}
                       className={smallButtonClass}
                     >
-                      Keep
+                      {t.common.keep}
                     </button>
                   </div>
                 ) : (
@@ -203,18 +209,18 @@ export const CardMessages = ({ cardId, source, onCountChange, onDirtyChange }: C
                         setConfirmingDeleteId(null)
                         setEditing({ id: message.id, body: message.body, original: message.body })
                       }}
-                      aria-label='Edit message'
+                      aria-label={t.messages.edit}
                       className={smallButtonClass}
                     >
-                      Edit
+                      {t.common.edit}
                     </button>
                     <button
                       type='button'
                       onClick={() => setConfirmingDeleteId(message.id)}
-                      aria-label='Delete message'
+                      aria-label={t.messages.delete}
                       className={smallButtonClass}
                     >
-                      Delete
+                      {t.common.delete}
                     </button>
                   </div>
                 )
@@ -231,7 +237,7 @@ export const CardMessages = ({ cardId, source, onCountChange, onDirtyChange }: C
                       void saveEdit()
                     }
                   }}
-                  aria-label='Edit message'
+                  aria-label={t.messages.edit}
                   rows={3}
                   maxLength={CARD_MESSAGE_MAX_LENGTH}
                   autoFocus
@@ -240,7 +246,7 @@ export const CardMessages = ({ cardId, source, onCountChange, onDirtyChange }: C
                 <div className='mt-1 flex items-center justify-end gap-2'>
                   <Counter length={editing.body.length} max={CARD_MESSAGE_MAX_LENGTH} />
                   <button type='button' onClick={() => setEditing(null)} className={smallButtonClass}>
-                    Cancel
+                    {t.common.cancel}
                   </button>
                   <button
                     type='button'
@@ -248,7 +254,7 @@ export const CardMessages = ({ cardId, source, onCountChange, onDirtyChange }: C
                     disabled={busy || !canSend(editing.body) || editing.body === editing.original}
                     className='rounded-full px-2 py-0.5 text-xs font-semibold text-[var(--secondary-purple)] transition hover:bg-[var(--secondary-purple)]/10 disabled:cursor-not-allowed disabled:opacity-40'
                   >
-                    Save
+                    {t.common.save}
                   </button>
                 </div>
               </div>
@@ -260,7 +266,7 @@ export const CardMessages = ({ cardId, source, onCountChange, onDirtyChange }: C
       </ol>
       {error ? (
         <p role='alert' className='text-xs font-semibold text-[var(--accent-red)]'>
-          {error}
+          {t.messages.errors[error]}
         </p>
       ) : null}
       <div>
@@ -273,15 +279,15 @@ export const CardMessages = ({ cardId, source, onCountChange, onDirtyChange }: C
               void send()
             }
           }}
-          placeholder='Write a message'
-          aria-label='New message'
+          placeholder={t.messages.write}
+          aria-label={t.messages.newMessage}
           rows={3}
           maxLength={CARD_MESSAGE_MAX_LENGTH}
           className={fieldClass}
         />
         <div className='mt-1 flex items-center justify-end gap-3'>
           <span className='mr-auto hidden text-xs text-black/40 sm:inline'>
-            Markdown · ⌘/Ctrl+Enter to send
+            {t.messages.shortcuts}
           </span>
           <Counter length={draft.length} max={CARD_MESSAGE_MAX_LENGTH} />
           <button
@@ -290,7 +296,7 @@ export const CardMessages = ({ cardId, source, onCountChange, onDirtyChange }: C
             disabled={busy || !canSend(draft)}
             className={sendButtonClass}
           >
-            Send
+            {t.messages.send}
           </button>
         </div>
       </div>

@@ -5,7 +5,6 @@ describe('people', () => {
     expect(displayName('gerry.solorio@example.com', 'Pathfinder')).toBe('Pathfinder')
     expect(displayName('gerry.solorio@example.com', null)).toBe('gerry.solorio')
     expect(displayName('gerry.solorio@example.com', '')).toBe('gerry.solorio')
-    expect(displayName(null, 'Ghost')).toBe('a deleted user')
   })
 
   it('takes up to two initials', () => {

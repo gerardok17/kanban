@@ -108,6 +108,15 @@ export const visibleColumns = (columns: Column[]) =>
 export const isDoneColumn = (columnId: string) =>
   columnId === "col-done" || columnId.endsWith("-col-done");
 
+const COLUMN_KEYS = ["backlog", "discovery", "progress", "review", "done"] as const;
+
+export type ColumnKey = (typeof COLUMN_KEYS)[number];
+
+// Which of the fixed columns this is, by id suffix, to show its name in the
+// user's language. Undefined for an id the app does not know.
+export const columnKey = (columnId: string): ColumnKey | undefined =>
+  COLUMN_KEYS.find((key) => columnId === `col-${key}` || columnId.endsWith(`-col-${key}`));
+
 const isColumnId = (columns: Column[], id: string) =>
   columns.some((column) => column.id === id);
 

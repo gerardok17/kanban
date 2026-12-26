@@ -95,7 +95,7 @@ export const ProfileView = ({ remote = false, onOpenBoard, onSaved }: ProfileVie
   }
   const changed = Object.keys(changes).length > 0
   const canSave = changed && nickname.length <= NICKNAME_MAX_LENGTH && !saving
-  const name = displayName(profile.email, profile.nickname)
+  const name = displayName(profile.email ?? '', profile.nickname)
 
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
