@@ -4,7 +4,7 @@ import { AuthGate } from '@/components/AuthGate'
 // jsdom serves the page on port 3000, so the login runs in demo mode.
 describe('AuthGate sign-in page', () => {
   beforeEach(() => {
-    window.localStorage.removeItem('kanban-auth')
+    window.localStorage.clear()
     window.history.replaceState(null, '', '/')
   })
 
@@ -29,5 +29,17 @@ describe('AuthGate sign-in page', () => {
       screen.getByText("This Google account doesn't have access yet. Ask an admin to add it."),
     ).toBeInTheDocument()
     expect(window.location.search).toBe('')
+  })
+
+  it("uses this browser's last language, else the browser's own", () => {
+    const language = vi.spyOn(window.navigator, 'language', 'get').mockReturnValue('es-MX')
+    const { unmount } = render(<AuthGate />)
+    expect(screen.getByRole('heading', { name: '¿Vamos por la próxima misión?' })).toBeInTheDocument()
+    unmount()
+
+    window.localStorage.setItem('mission-board-language', 'en')
+    render(<AuthGate />)
+    expect(screen.getByRole('heading', { name: 'Ready for your next mission?' })).toBeInTheDocument()
+    language.mockRestore()
   })
 })

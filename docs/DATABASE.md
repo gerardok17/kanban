@@ -175,7 +175,9 @@ shape as `GET /api/board`.
   file inline, or as a download with `?download=true`.
 
 Unauthenticated requests return `401`. Unknown board-owned IDs return `404`;
-empty titles and other invalid payloads return `422`. Failed mutations do not
+empty titles and other invalid payloads return `422`. Refusals the app explains
+to the user (sharing, label colors, and file limits) also carry a stable `code` next to
+the English `detail`, which the app translates. Failed mutations do not
 partially update the database.
 
 ## Approval

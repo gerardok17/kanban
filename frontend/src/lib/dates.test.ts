@@ -7,17 +7,23 @@ const now = new Date(2026, 8, 27, 12, 0)
 
 describe('formatDateTime', () => {
   it('writes a short month, an ordinal day, and a 24-hour time', () => {
-    expect(formatDateTime(local(2026, 8, 17), now)).toBe('Sept 17th 09:17')
-    expect(formatDateTime(local(2026, 0, 5, 23, 5), now)).toBe('Jan 5th 23:05')
+    expect(formatDateTime(local(2026, 8, 17), 'en', now)).toBe('Sept 17th 09:17')
+    expect(formatDateTime(local(2026, 0, 5, 23, 5), 'en', now)).toBe('Jan 5th 23:05')
   })
 
   it('adds the year only when it is not the current one', () => {
-    expect(formatDateTime(local(2025, 11, 31, 22, 40), now)).toBe('Dec 31st, 2025 22:40')
+    expect(formatDateTime(local(2025, 11, 31, 22, 40), 'en', now)).toBe('Dec 31st, 2025 22:40')
+  })
+
+  it('puts the day first in Spanish', () => {
+    expect(formatDateTime(local(2026, 8, 17), 'es', now)).toBe('17 sep 09:17')
+    expect(formatDateTime(local(2025, 11, 31, 22, 40), 'es', now)).toBe('31 dic 2025 22:40')
+    expect(formatTargetDate('2027-01-29', 'es', now)).toBe('29 ene 2027')
   })
 
   it('uses the right ordinal suffix', () => {
     const suffixes = [1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 31].map((day) =>
-      formatDateTime(local(2026, 9, day), now).split(' ')[1],
+      formatDateTime(local(2026, 9, day), 'en', now).split(' ')[1],
     )
     expect(suffixes).toEqual([
       '1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '23rd', '31st',
@@ -34,9 +40,9 @@ describe('target dates', () => {
   })
 
   it('writes the day like the created line, without a time', () => {
-    expect(formatTargetDate('2026-12-24', evening)).toBe('Dec 24th')
-    expect(formatTargetDate('2026-09-01', evening)).toBe('Sept 1st')
-    expect(formatTargetDate('2027-01-29', evening)).toBe('Jan 29th, 2027')
+    expect(formatTargetDate('2026-12-24', 'en', evening)).toBe('Dec 24th')
+    expect(formatTargetDate('2026-09-01', 'en', evening)).toBe('Sept 1st')
+    expect(formatTargetDate('2027-01-29', 'en', evening)).toBe('Jan 29th, 2027')
   })
 
   it('is overdue once the day has passed, soon today and tomorrow', () => {

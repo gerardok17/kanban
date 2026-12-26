@@ -2,12 +2,11 @@
 
 import { FormEvent, useEffect, useRef, useState } from 'react'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
-import { useTexts, type Texts } from '@/i18n'
+import { serverReason, useTexts, type ServerReason, type Texts } from '@/i18n'
 import {
   listBoardMembers,
   shareBoard,
   unshareBoard,
-  type ApiError,
   type BoardMember,
 } from '@/lib/api'
 
@@ -18,8 +17,8 @@ type SharedWithSelectorProps = {
   isOwner: boolean
 }
 
-// What failed, or the server's own explanation.
-type SharingError = keyof Texts['sharing']['errors'] | { detail: string }
+// What failed, or why the server refused.
+type SharingError = keyof Texts['sharing']['errors'] | ServerReason
 
 // Who a board is shared with, next to the board selector.
 export const SharedWithSelector = ({ boardId, isOwner }: SharedWithSelectorProps) => {
@@ -72,8 +71,7 @@ export const SharedWithSelector = ({ boardId, isOwner }: SharedWithSelectorProps
       setEmail('')
       setSharing(false)
     } catch (requestError) {
-      const { detail } = requestError as ApiError
-      setError(detail ? { detail } : 'share')
+      setError(serverReason(requestError) ?? 'share')
     } finally {
       setSubmitting(false)
     }
@@ -181,7 +179,7 @@ export const SharedWithSelector = ({ boardId, isOwner }: SharedWithSelectorProps
           ) : null}
           {error ? (
             <p role='alert' className='px-4 pb-2 text-xs font-semibold text-[var(--accent-red)]'>
-              {typeof error === 'string' ? t.sharing.errors[error] : error.detail}
+              {{ ...t.server, ...t.sharing.errors }[error]}
             </p>
           ) : null}
 
@@ -194,7 +192,7 @@ export const SharedWithSelector = ({ boardId, isOwner }: SharedWithSelectorProps
                     type='email'
                     value={email}
                     onChange={(event) => setEmail(event.target.value)}
-                    placeholder='name@example.com'
+                    placeholder={t.common.emailExample}
                     aria-label={t.sharing.email}
                     className='w-full rounded-lg border border-[var(--stroke)] px-2 py-1.5 text-sm text-[var(--navy-dark)] outline-none focus:border-[var(--primary-blue)]'
                   />

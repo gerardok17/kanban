@@ -4,9 +4,9 @@ import type { AttachmentsSource, CardAttachment } from "@/lib/attachments";
 import type { Language } from "@/lib/languages";
 import type { CardMessage, MessagesSource } from "@/lib/messages";
 
-// `detail` carries the server's human-readable reason when it sends one (e.g.
-// why a board could not be shared), so the UI can show it as-is.
-export type ApiError = Error & { status?: number; detail?: string };
+// `code` says why the server refused, when it is something to explain (e.g. why
+// a board could not be shared); the texts are in src/i18n.
+export type ApiError = Error & { status?: number; code?: string };
 
 const request = async <T>(path: string, options?: RequestInit): Promise<T> => {
   const response = await fetch(path, {
@@ -21,8 +21,8 @@ const request = async <T>(path: string, options?: RequestInit): Promise<T> => {
     const error: ApiError = new Error("The server could not complete that request.");
     error.status = response.status;
     const body = await response.json().catch(() => null);
-    if (typeof body?.detail === "string") {
-      error.detail = body.detail;
+    if (typeof body?.code === "string") {
+      error.code = body.code;
     }
     throw error;
   }
@@ -281,11 +281,11 @@ const uploadAttachment = (cardId: string, file: File, onProgress: (fraction: num
         resolve(xhr.response as CardAttachment[]);
         return;
       }
-      // The server's reason (wrong type, too big, card full) is the message.
-      const detail = typeof xhr.response?.detail === "string" ? xhr.response.detail : undefined;
-      const error: ApiError = new Error(detail ?? "The server could not complete that request.");
+      const error: ApiError = new Error("The server could not complete that request.");
       error.status = xhr.status;
-      error.detail = detail;
+      if (typeof xhr.response?.code === "string") {
+        error.code = xhr.response.code;
+      }
       reject(error);
     };
     xhr.onerror = () => reject(new Error("The upload failed. Please try again."));

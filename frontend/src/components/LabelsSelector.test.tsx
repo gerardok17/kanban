@@ -89,7 +89,7 @@ describe('LabelsSelector', () => {
 
   it("shows the server's reason when a label cannot be saved", async () => {
     vi.mocked(createLabel).mockRejectedValue(
-      Object.assign(new Error('Rejected'), { detail: 'That color is already used on this board.' }),
+      Object.assign(new Error('Rejected'), { code: 'label_color_taken' }),
     )
     render(<LabelsSelector boardId='board-1' />)
     await openSelector()

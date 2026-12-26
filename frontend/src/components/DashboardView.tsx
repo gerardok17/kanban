@@ -1,8 +1,9 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import { columnName, useTexts, type Texts } from '@/i18n'
 import { deleteCard, getBoardById, listBoards, type Board } from '@/lib/api'
-import { initialData, visibleColumns } from '@/lib/kanban'
+import { initialData, visibleColumns, type Column } from '@/lib/kanban'
 import { ConfirmDialog } from './ConfirmDialog'
 
 type DashboardViewProps = {
@@ -14,7 +15,7 @@ type BoardStats = {
   id: string
   title: string
   total: number
-  byStatus: { title: string; count: number }[]
+  byStatus: { column: Column; count: number }[]
   completedCount: number
   completedCards: { id: string; title: string }[]
 }
@@ -33,7 +34,7 @@ const toStats = (board: Board): BoardStats => {
     title: board.title,
     total: columns.reduce((sum, column) => sum + column.cardIds.length, 0),
     byStatus: columns.map((column) => ({
-      title: column.title,
+      column,
       count: column.cardIds.length,
     })),
     completedCount: completed.length,
@@ -53,6 +54,7 @@ const StatTile = ({ label, value }: { label: string; value: number }) => (
 )
 
 export const DashboardView = ({ onLogout, remote = false }: DashboardViewProps) => {
+  const t = useTexts()
   // Demo mode has one static in-memory board, so seed it as initial state
   // rather than in an effect; the effect only runs for the remote fetch.
   const [stats, setStats] = useState<BoardStats[] | null>(() =>
@@ -60,7 +62,8 @@ export const DashboardView = ({ onLogout, remote = false }: DashboardViewProps) 
       ? null
       : [toStats({ id: 'demo', title: 'Demo Board', completed: [], ...initialData })],
   )
-  const [error, setError] = useState('')
+  // What failed, not its text: the message follows the user's language.
+  const [error, setError] = useState<keyof Texts['statistics']['errors'] | null>(null)
   // The completed card queued for deletion; non-null opens the confirm dialog.
   const [pendingDelete, setPendingDelete] = useState<
     { id: string; title: string } | null
@@ -95,7 +98,7 @@ export const DashboardView = ({ onLogout, remote = false }: DashboardViewProps) 
           onLogout?.()
           return
         }
-        setError('Unable to load dashboard statistics.')
+        setError('load')
       })
     return () => {
       cancelled = true
@@ -118,7 +121,7 @@ export const DashboardView = ({ onLogout, remote = false }: DashboardViewProps) 
         onLogout?.()
         return
       }
-      setError('Unable to delete that card.')
+      setError('delete')
     }
   }
 
@@ -127,37 +130,39 @@ export const DashboardView = ({ onLogout, remote = false }: DashboardViewProps) 
   const totalCompleted =
     stats?.reduce((sum, board) => sum + board.completedCount, 0) ?? 0
 
-  // Aggregate card counts by status title across every board.
+  // Aggregate card counts by status across every board. Columns have the same
+  // name on all of them.
   const globalByStatus = new Map<string, number>()
   stats?.forEach((board) =>
-    board.byStatus.forEach(({ title, count }) =>
-      globalByStatus.set(title, (globalByStatus.get(title) ?? 0) + count),
-    ),
+    board.byStatus.forEach(({ column, count }) => {
+      const name = columnName(t, column)
+      globalByStatus.set(name, (globalByStatus.get(name) ?? 0) + count)
+    }),
   )
 
   return (
     <div className='admin-page'>
-      <h1>Statistics</h1>
+      <h1>{t.statistics.title}</h1>
 
       {error ? (
         <p role='alert' className='text-sm font-semibold text-[var(--accent-red)]'>
-          {error}
+          {t.statistics.errors[error]}
         </p>
       ) : null}
 
       {stats === null ? (
-        <p className='text-sm text-[var(--gray-text)]'>Loading statistics...</p>
+        <p className='text-sm text-[var(--gray-text)]'>{t.statistics.loading}</p>
       ) : (
         <div className='mt-6 flex flex-col gap-8'>
           <section className='flex flex-wrap gap-4'>
-            <StatTile label='Boards' value={totalBoards} />
-            <StatTile label='Total cards' value={totalCards} />
+            <StatTile label={t.statistics.boards} value={totalBoards} />
+            <StatTile label={t.statistics.totalCards} value={totalCards} />
           </section>
 
           {globalByStatus.size > 0 ? (
             <section>
               <h2 className='mb-3 text-xs font-semibold uppercase tracking-[0.16em] text-[var(--gray-text)]'>
-                Cards by status
+                {t.statistics.byStatus}
               </h2>
               <div className='flex flex-wrap gap-3'>
                 {[...globalByStatus.entries()].map(([title, count]) => (
@@ -177,7 +182,7 @@ export const DashboardView = ({ onLogout, remote = false }: DashboardViewProps) 
                 <div className='flex items-center gap-3 rounded-full border border-[var(--stroke)] bg-[var(--card-white)] px-4 py-2 shadow-[var(--shadow)]'>
                   <span className='h-2 w-2 rounded-full bg-[var(--accent-green)]' />
                   <span className='text-sm font-medium text-[var(--navy-dark)]'>
-                    Completed
+                    {t.statistics.completed}
                   </span>
                   <span className='text-sm font-semibold text-[var(--accent-green)]'>
                     {totalCompleted}
@@ -189,10 +194,10 @@ export const DashboardView = ({ onLogout, remote = false }: DashboardViewProps) 
 
           <section>
             <h2 className='mb-3 text-xs font-semibold uppercase tracking-[0.16em] text-[var(--gray-text)]'>
-              Boards overview
+              {t.statistics.overview}
             </h2>
             {stats.length === 0 ? (
-              <p className='text-sm text-[var(--gray-text)]'>No boards yet.</p>
+              <p className='text-sm text-[var(--gray-text)]'>{t.statistics.noBoards}</p>
             ) : (
               <div className='grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3'>
                 {stats.map((board) => (
@@ -205,17 +210,17 @@ export const DashboardView = ({ onLogout, remote = false }: DashboardViewProps) 
                         {board.title}
                       </h3>
                       <span className='text-sm font-semibold text-[var(--secondary-purple)]'>
-                        {board.total} {board.total === 1 ? 'card' : 'cards'}
+                        {t.board.cardCount(board.total)}
                       </span>
                     </div>
                     <ul className='mt-4 flex flex-col gap-2'>
                       {board.byStatus.map((status) => (
                         <li
-                          key={status.title}
+                          key={status.column.id}
                           className='flex items-center justify-between text-sm'
                         >
                           <span className='text-[var(--gray-text)]'>
-                            {status.title}
+                            {columnName(t, status.column)}
                           </span>
                           <span className='font-semibold text-[var(--primary-blue)]'>
                             {status.count}
@@ -226,7 +231,7 @@ export const DashboardView = ({ onLogout, remote = false }: DashboardViewProps) 
                     <div className='mt-3 border-t border-black/5 pt-3'>
                       <div className='flex items-center justify-between text-sm'>
                         <span className='font-semibold text-[var(--accent-green)]'>
-                          Completed
+                          {t.statistics.completed}
                         </span>
                         <span className='font-semibold text-[var(--accent-green)]'>
                           {board.completedCount}
@@ -248,7 +253,7 @@ export const DashboardView = ({ onLogout, remote = false }: DashboardViewProps) 
                                   setPendingDelete({ id: card.id, title: card.title })
                                 }
                                 className='shrink-0 rounded-full border border-black/10 p-1.5 text-black/50 transition hover:border-[var(--accent-red)] hover:text-[var(--accent-red)]'
-                                aria-label={`Delete ${card.title}`}
+                                aria-label={t.card.delete(card.title)}
                               >
                                 <svg
                                   viewBox='0 0 24 24'
@@ -282,14 +287,14 @@ export const DashboardView = ({ onLogout, remote = false }: DashboardViewProps) 
 
       <ConfirmDialog
         open={pendingDelete !== null}
-        title='Delete completed card?'
+        title={t.statistics.deleteTitle}
         message={
           pendingDelete
-            ? `"${pendingDelete.title}" will be permanently removed. This can't be undone.`
+            ? t.statistics.deleteMessage(pendingDelete.title)
             : undefined
         }
-        confirmLabel='Delete'
-        cancelLabel='Cancel'
+        confirmLabel={t.common.delete}
+        cancelLabel={t.common.cancel}
         confirmTone='danger'
         onConfirm={handleConfirmDelete}
         onCancel={() => setPendingDelete(null)}

@@ -1,7 +1,11 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { DashboardView } from '@/components/DashboardView'
 import { KanbanBoard } from '@/components/KanbanBoard'
-import { columnName, LanguageProvider, TEXTS } from '@/i18n'
+import { ProfileView } from '@/components/ProfileView'
+import { SamAssistant } from '@/components/SamAssistant'
+import { UsersView } from '@/components/UsersView'
+import { columnName, LanguageProvider, serverReason, TEXTS } from '@/i18n'
 
 // Every text as [path, text]; functions are called with sample values.
 const flatten = (value: unknown, path = ''): [string, string][] => {
@@ -22,7 +26,13 @@ describe('texts', () => {
   it('are all translated', () => {
     const spanish = new Map(flatten(TEXTS.es))
     const same = flatten(TEXTS.en).filter(([path, text]) => spanish.get(path) === text)
-    expect(same.map(([path]) => path)).toEqual(['columns.backlog'])
+    expect(same.map(([path]) => path)).toEqual(['columns.backlog', 'roles.admin'])
+  })
+
+  it('explain only the server reasons the app knows', () => {
+    expect(serverReason({ code: 'share_own_board' })).toBe('share_own_board')
+    expect(serverReason({ code: 'something_new' })).toBeUndefined()
+    expect(serverReason(new Error('offline'))).toBeUndefined()
   })
 
   it('count one or many', () => {
@@ -61,5 +71,24 @@ describe('the board in Spanish', () => {
       { applyAccept: false },
     )
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('Solo se pueden adjuntar archivos')
+  })
+})
+
+describe('the other pages in Spanish', () => {
+  it('translates Statistics, Users, Profile, and SAM', async () => {
+    render(
+      <LanguageProvider language='es'>
+        <DashboardView />
+        <UsersView />
+        <ProfileView onOpenBoard={vi.fn()} />
+        <SamAssistant remote={false} />
+      </LanguageProvider>,
+    )
+    const titles = screen.getAllByRole('heading', { level: 1 }).map((title) => title.textContent)
+    expect(titles).toEqual(['Estadísticas', 'Usuarios', 'Perfil', 'Tus tableros'])
+    expect(screen.getAllByText('Por hacer').length).toBeGreaterThan(0)
+    expect(screen.getByLabelText(/^Idioma/)).toHaveValue('en')
+    await userEvent.click(screen.getByRole('button', { name: 'Abrir SAM' }))
+    expect(screen.getByRole('dialog', { name: 'SAM' })).toHaveTextContent('Tu asistente de misiones')
   })
 })

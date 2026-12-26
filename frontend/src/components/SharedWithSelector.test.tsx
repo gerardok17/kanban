@@ -51,7 +51,7 @@ describe('SharedWithSelector', () => {
     vi.mocked(shareBoard).mockRejectedValue(
       Object.assign(new Error('failed'), {
         status: 422,
-        detail: "This email hasn't been added as a user yet. Only an admin can add users.",
+        code: 'share_not_a_user',
       }),
     )
     render(<SharedWithSelector boardId='board-1' isOwner />)

@@ -38,11 +38,20 @@ class OwnerOnlyError(Exception):
 
 
 class ShareError(Exception):
-    """A share request that cannot be applied; the message is shown to the user."""
+    """A share request that cannot be applied. `code` tells the app why, so it can
+    explain it in the user's language."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
 
 
 class LabelError(Exception):
-    """A label change that cannot be applied; the message is shown to the user."""
+    """A label change that cannot be applied; `code` as in ShareError."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
 
 
 class NotAuthorError(Exception):
@@ -876,18 +885,21 @@ def share_board(username: str, board_id: str, email: str) -> list[dict[str, Any]
         target = _one(connection, "SELECT id FROM users WHERE LOWER(email) = %s", (normalized,))
         if target is None:
             raise ShareError(
-                "This email hasn't been added as a user yet. Only an admin can add users."
+                "share_not_a_user",
+                "This email hasn't been added as a user yet. Only an admin can add users.",
             )
         owner = _one(connection, "SELECT user_id FROM boards WHERE id = %s", (board_id,))
         if target["id"] == owner["user_id"]:
-            raise ShareError("You already own this board.")
+            raise ShareError("share_own_board", "You already own this board.")
         existing = _one(
             connection,
             "SELECT board_id FROM board_shares WHERE board_id = %s AND user_id = %s",
             (board_id, target["id"]),
         )
         if existing is not None:
-            raise ShareError("This board is already shared with that email.")
+            raise ShareError(
+                "share_already_shared", "This board is already shared with that email."
+            )
         _exec(
             connection,
             "INSERT INTO board_shares(board_id, user_id, created_at) VALUES (%s, %s, %s)",
@@ -944,7 +956,7 @@ def _assert_color_free(
         (board_id, color),
     )
     if taken is not None and taken["id"] != label_id:
-        raise LabelError("That color is already used on this board.")
+        raise LabelError("label_color_taken", "That color is already used on this board.")
 
 
 def list_labels(username: str, board_id: str) -> list[dict[str, Any]]:
