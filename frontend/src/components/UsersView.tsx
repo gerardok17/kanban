@@ -99,6 +99,28 @@ export const UsersView = ({
       : undefined
   }
 
+  const renderActions = (user: User, index: number) => (
+    <>
+      <button
+        type='button'
+        onClick={() => setUserToEdit(user)}
+        aria-label={`Edit ${user.email ?? user.username}`}
+        className='mr-2 rounded-full bg-[var(--primary-blue)] px-3 py-1.5 text-xs font-semibold text-white transition hover:opacity-90'
+      >
+        Edit
+      </button>
+      <button
+        type='button'
+        onClick={() => setUserToDelete(user)}
+        disabled={index === 0}
+        aria-label={`Delete ${user.email ?? user.username}`}
+        className='rounded-full bg-[var(--accent-red)] px-3 py-1.5 text-xs font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40'
+      >
+        Delete
+      </button>
+    </>
+  )
+
   return (
     <div className='admin-page'>
       <div className='flex items-center justify-between gap-3'>
@@ -120,56 +142,79 @@ export const UsersView = ({
         </p>
       ) : null}
 
+      {/* The table needs about 1000px, so smaller screens get a list. */}
       {loading ? (
         <p className='mt-4'>Loading...</p>
       ) : (
-        <table className='users-table mt-6'>
-          <thead>
-            <tr>
-              <th>ID</th>
-              <th>Email</th>
-              <th>Nickname</th>
-              <th>Role</th>
-              <th>Created</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {users.map((user, index) => (
-              <tr key={user.id}>
-                <td>{index + 1}</td>
-                <td>{user.email ?? user.username}</td>
-                <td>{user.nickname ?? ''}</td>
-                <td>
-                  {user.role === 'admin' ? 'Admin' : 'User'}
-                </td>
-                <td>
-                  {user.created_at
-                    ? new Date(user.created_at).toLocaleString()
-                    : ''}
-                </td>
-                <td className='whitespace-nowrap'>
-                  <button
-                    type='button'
-                    onClick={() => setUserToEdit(user)}
-                    aria-label={`Edit ${user.email ?? user.username}`}
-                    className='mr-2 rounded-full bg-[var(--primary-blue)] px-3 py-1.5 text-xs font-semibold text-white transition hover:opacity-90'
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type='button'
-                    onClick={() => setUserToDelete(user)}
-                    disabled={index === 0}
-                    className='rounded-full bg-[var(--accent-red)] px-3 py-1.5 text-xs font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40'
-                  >
-                    Delete
-                  </button>
-                </td>
+        <>
+          <ul
+            aria-label='Users'
+            className='mt-6 divide-y divide-black/5 border-t border-black/5 lg:hidden'
+          >
+            {users.map((user, index) => {
+              const email = user.email ?? user.username
+              return (
+                <li key={user.id} className='grid grid-cols-1 gap-1 py-4'>
+                  <div className='flex items-start justify-between gap-3'>
+                    <span className='min-w-0 font-semibold break-words'>
+                      {user.nickname || email}
+                    </span>
+                    <span className='shrink-0 rounded-full bg-[var(--surface)] px-2 py-0.5 text-xs font-semibold text-[var(--gray-text)]'>
+                      {user.role === 'admin' ? 'Admin' : 'User'}
+                    </span>
+                  </div>
+                  {user.nickname ? (
+                    <span className='text-sm break-words text-[var(--gray-text)]'>
+                      {email}
+                    </span>
+                  ) : null}
+                  <div className='mt-1 flex flex-wrap items-center justify-between gap-2'>
+                    <span className='text-xs text-[var(--gray-text)]'>
+                      {user.created_at
+                        ? `Added ${new Date(user.created_at).toLocaleDateString()}`
+                        : ''}
+                    </span>
+                    <div className='whitespace-nowrap'>
+                      {renderActions(user, index)}
+                    </div>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+          <table className='users-table mt-6 max-lg:hidden'>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Email</th>
+                <th>Nickname</th>
+                <th>Role</th>
+                <th>Created</th>
+                <th>Action</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {users.map((user, index) => (
+                <tr key={user.id}>
+                  <td>{index + 1}</td>
+                  <td>{user.email ?? user.username}</td>
+                  <td>{user.nickname ?? ''}</td>
+                  <td>
+                    {user.role === 'admin' ? 'Admin' : 'User'}
+                  </td>
+                  <td>
+                    {user.created_at
+                      ? new Date(user.created_at).toLocaleString()
+                      : ''}
+                  </td>
+                  <td className='whitespace-nowrap'>
+                    {renderActions(user, index)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
       )}
 
       <ConfirmDialog
