@@ -37,6 +37,13 @@ describe("resolveBoardId", () => {
     expect(resolveBoardId(boards, null)).toBe("board-general");
   });
 
+  it("prefers the last visited board over the first as a fallback", () => {
+    expect(resolveBoardId(boards, null, "board-nava")).toBe("board-nava");
+    expect(resolveBoardId(boards, "Nope", "board-nava")).toBe("board-nava");
+    expect(resolveBoardId(boards, "Hyperion", "board-nava")).toBe("board-hyperion");
+    expect(resolveBoardId(boards, null, "board-gone")).toBe("board-general");
+  });
+
   it("returns null when there are no boards", () => {
     expect(resolveBoardId([], "0")).toBeNull();
     expect(resolveBoardId([], "General")).toBeNull();

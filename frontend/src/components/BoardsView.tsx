@@ -12,7 +12,7 @@ import {
   listBoards,
   type BoardSummary,
 } from '@/lib/api'
-import { resolveBoardId } from '@/lib/boardUrl'
+import { lastBoardId, rememberBoard, resolveBoardId } from '@/lib/boardUrl'
 import type { BoardData } from '@/lib/kanban'
 
 type BoardsViewProps = {
@@ -53,6 +53,7 @@ export const BoardsView = ({ onLogout, remote = false, initialBoardId = null }: 
         const fromUrl = resolveBoardId(
           list,
           new URLSearchParams(window.location.search).get('board'),
+          lastBoardId(),
         )
         const picked = list.some((board) => board.id === initialBoardId) ? initialBoardId : null
         setActiveBoardId((prev) => prev ?? picked ?? fromUrl)
@@ -65,7 +66,9 @@ export const BoardsView = ({ onLogout, remote = false, initialBoardId = null }: 
   }, [remote, handleUnauthorized, initialBoardId])
 
   // Reflect the active board in the URL (?board=<title>) so it is shareable and
-  // survives a refresh. replaceState keeps board switches out of history.
+  // survives a refresh, and remember it for the next visit without one.
+  // replaceState keeps board switches out of history. Anything else in the query
+  // (an unknown page, or one this user cannot open) is dropped.
   useEffect(() => {
     if (!remote || !activeBoardId) {
       return
@@ -74,14 +77,12 @@ export const BoardsView = ({ onLogout, remote = false, initialBoardId = null }: 
     if (!active) {
       return
     }
-    const params = new URLSearchParams(window.location.search)
-    params.set('board', active.title)
-    const query = params.toString()
     window.history.replaceState(
       null,
       '',
-      query ? `?${query}` : window.location.pathname,
+      `?${new URLSearchParams({ board: active.title })}`,
     )
+    rememberBoard(active.id)
   }, [remote, activeBoardId, boards])
 
   const handleBoardLoaded = useCallback((board: BoardData) => {

@@ -13,7 +13,7 @@ vi.mock('@/components/BoardsView', () => ({
     <p>Boards page{initialBoardId ? ` (${initialBoardId})` : ''}</p>
   ),
 }))
-vi.mock('@/components/DashboardView', () => ({ DashboardView: () => null }))
+vi.mock('@/components/DashboardView', () => ({ DashboardView: () => <p>Statistics page</p> }))
 vi.mock('@/components/UsersView', () => ({ UsersView: () => <p>Users page</p> }))
 vi.mock('@/components/ProfileView', () => ({
   ProfileView: ({
@@ -47,6 +47,8 @@ const signInAs = (role: 'admin' | 'user', extra: { nickname?: string; pictureUrl
 const openAccountMenu = async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Account menu' }))
 }
+
+beforeEach(() => window.history.replaceState(null, '', '/'))
 
 describe('AppShell user administration', () => {
   it('offers Users to admins', async () => {
@@ -138,5 +140,53 @@ describe('AppShell SAM', () => {
     await openAccountMenu()
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Profile' }))
     expect(screen.getByRole('button', { name: 'Open SAM' })).toBeInTheDocument()
+  })
+})
+
+describe('AppShell page URLs', () => {
+  it.each([
+    ['?users', 'Users page'],
+    ['?profile', 'Profile page'],
+    ['?statistics', 'Statistics page'],
+    ['?abcde', 'Boards page'],
+  ])('opens %s', async (search, page) => {
+    window.history.replaceState(null, '', `/${search}`)
+    signInAs('admin')
+    render(<AppShell remote />)
+    expect(await screen.findByText(page)).toBeInTheDocument()
+  })
+
+  it('sends regular users from Users to the boards', async () => {
+    window.history.replaceState(null, '', '/?users')
+    signInAs('user')
+    render(<AppShell remote />)
+    expect(await screen.findByText('Boards page')).toBeInTheDocument()
+    expect(screen.queryByText('Users page')).not.toBeInTheDocument()
+  })
+
+  it('goes back to sign-in when the session has expired, keeping the URL', async () => {
+    window.history.replaceState(null, '', '/?users')
+    vi.mocked(getSession).mockRejectedValue({ status: 401 })
+    const onLogout = vi.fn()
+    render(<AppShell remote onLogout={onLogout} />)
+    await vi.waitFor(() => expect(onLogout).toHaveBeenCalled())
+    expect(window.location.search).toBe('?users')
+  })
+
+  it('updates the URL as you navigate, and follows Back', async () => {
+    signInAs('admin')
+    render(<AppShell remote />)
+    await userEvent.click(screen.getByRole('button', { name: 'Home' }))
+    expect(window.location.search).toBe('?statistics')
+    await openAccountMenu()
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Profile' }))
+    expect(window.location.search).toBe('?profile')
+
+    window.history.back()
+    expect(await screen.findByText('Statistics page')).toBeInTheDocument()
+    expect(window.location.search).toBe('?statistics')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Boards' }))
+    expect(window.location.search).toBe('')
   })
 })

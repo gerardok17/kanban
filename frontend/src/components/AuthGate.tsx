@@ -3,6 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { AppShell } from '@/components/AppShell'
 import { getSession } from '@/lib/api'
+import { restoreReturnTo, saveReturnTo } from '@/lib/pageUrl'
 
 const authEvent = 'kanban-auth-change'
 const logo = './mission-board-logo.png'
@@ -61,6 +62,7 @@ export const AuthGate = () => {
       const query = params.toString()
       window.history.replaceState(null, '', query ? `?${query}` : window.location.pathname)
     }
+    restoreReturnTo()
     if (!remoteMode) {
       return
     }
@@ -128,6 +130,7 @@ export const AuthGate = () => {
                   type='button'
                   className='google-button'
                   onClick={() => {
+                    saveReturnTo()
                     window.location.href = '/api/auth/google/login'
                   }}
                 >
