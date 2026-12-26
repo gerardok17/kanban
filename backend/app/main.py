@@ -209,6 +209,7 @@ def get_session(session: str | None = Cookie(default=None)) -> dict[str, str | N
         "nickname": account.get("nickname"),
         "pictureUrl": account.get("pictureUrl"),
         "role": account.get("role"),
+        "language": account.get("language"),
     }
 
 

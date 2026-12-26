@@ -790,3 +790,24 @@ def test_the_starter_board_gets_the_fixed_names_too() -> None:
     assert database.column_title("col-backlog", "Backlog") == "Idea"
     assert database.column_title("board-x-col-done", "Terminado") == "Done"
     assert database.column_title("col-other", "Kept") == "Kept"
+
+
+def test_everyone_starts_in_english_even_users_from_before_languages() -> None:
+    member = make_user("member")
+    as_user(member)
+    client.patch("/api/profile", json={"nickname": "Vetra"})
+
+    # Back to the schema before v12, then start again as a deploy does.
+    run_sql("ALTER TABLE users DROP COLUMN language")
+    run_sql("DELETE FROM schema_migrations WHERE version = 12")
+    database.initialize_database()
+
+    profile = client.get("/api/profile").json()
+    assert (profile["language"], profile["nickname"]) == ("en", "Vetra")
+    assert client.get("/api/auth/session").json()["language"] == "en"
+    assert {user["language"] for user in database.list_users()} == {"en"}
+
+    # A later start keeps a language that was already chosen.
+    run_sql("UPDATE users SET language = 'es' WHERE username = %s", (member,))
+    database.initialize_database()
+    assert client.get("/api/profile").json()["language"] == "es"

@@ -28,7 +28,7 @@ def fake_database(monkeypatch: pytest.MonkeyPatch) -> dict[str, list]:
     monkeypatch.setattr(
         main.database,
         "account_for_username",
-        lambda username: {"email": username, "nickname": None, "pictureUrl": None, "role": ROLES.get(username)},
+        lambda username: {"email": username, "nickname": None, "pictureUrl": None, "role": ROLES.get(username), "language": "en"},
     )
     monkeypatch.setattr(main.database, "list_users", lambda: [])
     monkeypatch.setattr(
@@ -122,6 +122,7 @@ def test_the_session_carries_the_header_details() -> None:
         "nickname": None,
         "pictureUrl": None,
         "role": "admin",
+        "language": "en",
     }
 
 

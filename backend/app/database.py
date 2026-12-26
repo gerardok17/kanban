@@ -261,6 +261,11 @@ SCHEMA_STATEMENTS = [
     """
     ALTER TABLE cards ADD COLUMN IF NOT EXISTS target_date DATE NULL
     """,
+    # Migration v12: the language the app shows each user, as an ISO 639-1 code:
+    # "en" or "es". Everyone starts in English, existing users included.
+    """
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS language VARCHAR(8) NOT NULL DEFAULT 'en'
+    """,
 ]
 
 
@@ -377,6 +382,11 @@ def initialize_database() -> None:
             "INSERT IGNORE INTO schema_migrations(version, applied_at) VALUES (11, %s)",
             (utc_now(),),
         )
+        _exec(
+            connection,
+            "INSERT IGNORE INTO schema_migrations(version, applied_at) VALUES (12, %s)",
+            (utc_now(),),
+        )
         # Seed a single Google-only owner, keyed on the allowlist email. No user
         # is seeded without SEED_EMAIL, so the public repo never ships a default
         # (previously guessable) account. Keyed on email — not a username — so an
@@ -431,7 +441,7 @@ def list_users() -> list[dict[str, Any]]:
     with connect() as connection:
         users = _all(
             connection,
-            "SELECT id, username, email, nickname, role, created_at FROM users ORDER BY created_at, username",
+            "SELECT id, username, email, nickname, role, language, created_at FROM users ORDER BY created_at, username",
         )
     return [
         {
@@ -440,6 +450,7 @@ def list_users() -> list[dict[str, Any]]:
             "email": user["email"],
             "nickname": user["nickname"],
             "role": user["role"],
+            "language": user["language"],
             "created_at": iso_utc(user["created_at"]),
         }
         for user in users
@@ -487,7 +498,7 @@ def account_for_username(username: str) -> dict[str, Any] | None:
     with connect() as connection:
         row = _one(
             connection,
-            "SELECT email, nickname, picture_url, role FROM users WHERE username = %s",
+            "SELECT email, nickname, picture_url, role, language FROM users WHERE username = %s",
             (username,),
         )
     if row is None:
@@ -497,6 +508,7 @@ def account_for_username(username: str) -> dict[str, Any] | None:
         "nickname": row["nickname"],
         "pictureUrl": row["picture_url"],
         "role": row["role"],
+        "language": row["language"],
     }
 
 
