@@ -619,11 +619,13 @@ def complete_board_card(
     return database.get_board(username, board_id)
 
 
-# Profile: your own email (fixed), Google photo, nickname, and the boards you
-# can open with your role on each. Only the nickname can be changed here.
-class NicknameRequest(BaseModel):
-    # Empty (or only spaces) clears it, and the app shows the email again.
-    nickname: str = Field(max_length=NICKNAME_MAX_LENGTH)
+# Profile: your own email (fixed), Google photo, nickname, language, and the
+# boards you can open with your role on each. Only the nickname and the language
+# can be changed here.
+class ProfileUpdateRequest(BaseModel):
+    # An omitted field keeps its value; an empty nickname clears it.
+    nickname: str | None = Field(default=None, max_length=NICKNAME_MAX_LENGTH)
+    language: UserLanguage | None = None
 
 
 # --- SAM's avatar ------------------------------------------------------------
@@ -666,11 +668,15 @@ def get_profile(session: str | None = Cookie(default=None)) -> dict:
 
 
 @app.patch("/api/profile")
-def update_profile(payload: NicknameRequest, session: str | None = Cookie(default=None)) -> dict:
+def update_profile(payload: ProfileUpdateRequest, session: str | None = Cookie(default=None)) -> dict:
     username = require_session(session)
-    nickname = clean_nickname(payload.nickname)
+    changes: dict[str, str | None] = {}
+    if payload.nickname is not None:
+        changes["nickname"] = clean_nickname(payload.nickname)
+    if payload.language is not None:
+        changes["language"] = payload.language
     try:
-        return database.set_nickname(username, nickname)
+        return database.update_profile(username, changes)
     except ValueError as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
 

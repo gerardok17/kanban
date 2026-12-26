@@ -198,3 +198,8 @@ def test_unknown_languages_are_rejected(fake_database: dict[str, list]) -> None:
     assert client.post("/api/users", json={"email": "new@example.com", "language": "fr"}).status_code == 422
     assert client.patch("/api/users/user-2", json={"language": "fr"}).status_code == 422
     assert fake_database == {"create": [], "update": [], "delete": []}
+
+
+def test_the_profile_rejects_unknown_languages() -> None:
+    sign_in_as("friend-token")
+    assert client.patch("/api/profile", json={"language": "fr"}).status_code == 422

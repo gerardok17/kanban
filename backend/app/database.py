@@ -528,9 +528,21 @@ def get_profile(username: str) -> dict[str, Any]:
     return {**account, "boards": list_boards(username)}
 
 
-def set_nickname(username: str, nickname: str | None) -> dict[str, Any]:
+def update_profile(username: str, changes: dict[str, str | None]) -> dict[str, Any]:
+    """Apply a user's changes to their own profile: `nickname`, `language`, or both."""
     with connect() as connection:
-        _exec(connection, "UPDATE users SET nickname = %s WHERE username = %s", (nickname, username))
+        if "nickname" in changes:
+            _exec(
+                connection,
+                "UPDATE users SET nickname = %s WHERE username = %s",
+                (changes["nickname"], username),
+            )
+        if "language" in changes:
+            _exec(
+                connection,
+                "UPDATE users SET language = %s WHERE username = %s",
+                (changes["language"], username),
+            )
     return get_profile(username)
 
 

@@ -3,7 +3,13 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Avatar } from '@/components/Avatar'
 import { Counter } from '@/components/Counter'
-import { getProfile, updateNickname, type Profile } from '@/lib/api'
+import {
+  getProfile,
+  updateProfile,
+  type Profile,
+  type ProfileChanges,
+} from '@/lib/api'
+import { LANGUAGES, type Language } from '@/lib/languages'
 import { displayName, NICKNAME_MAX_LENGTH } from '@/lib/people'
 
 // The demo has no session: a stand-in profile, kept in memory.
@@ -12,6 +18,7 @@ const demoProfile: Profile = {
   nickname: null,
   pictureUrl: null,
   role: 'admin',
+  language: 'en',
   boards: [
     {
       id: 'demo',
@@ -28,7 +35,7 @@ type ProfileViewProps = {
   remote?: boolean
   // Open one of the listed boards.
   onOpenBoard: (boardId: string) => void
-  // After a save, so the header shows the new nickname.
+  // After a save, with the new nickname and language.
   onSaved?: (profile: Profile) => void
 }
 
@@ -37,11 +44,13 @@ const chipClass =
 const fieldClass =
   'w-full rounded-xl border border-[var(--stroke)] bg-white px-3 py-2 text-sm text-[var(--navy-dark)] outline-none transition focus:border-[var(--primary-blue)]'
 
-// The signed-in user's own page: email (fixed), Google photo, nickname (the one
-// thing to change here), and the boards they can open with their role on each.
+// The signed-in user's own page: email (fixed), Google photo, nickname and
+// language (the things to change here), and the boards they can open with their
+// role on each.
 export const ProfileView = ({ remote = false, onOpenBoard, onSaved }: ProfileViewProps) => {
   const [profile, setProfile] = useState<Profile | null>(remote ? null : demoProfile)
   const [nickname, setNickname] = useState('')
+  const [language, setLanguage] = useState<Language>('en')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -54,6 +63,7 @@ export const ProfileView = ({ remote = false, onOpenBoard, onSaved }: ProfileVie
       .then((loaded) => {
         setProfile(loaded)
         setNickname(loaded.nickname ?? '')
+        setLanguage(loaded.language)
       })
       .catch(() => setError('Unable to load your profile.'))
   }, [remote])
@@ -74,7 +84,16 @@ export const ProfileView = ({ remote = false, onOpenBoard, onSaved }: ProfileVie
   }
 
   const trimmed = nickname.trim()
-  const changed = trimmed !== (profile.nickname ?? '')
+  // Only what changed is sent, so saving one field never undoes a change an
+  // admin made to the other.
+  const changes: ProfileChanges = {}
+  if (trimmed !== (profile.nickname ?? '')) {
+    changes.nickname = trimmed
+  }
+  if (language !== profile.language) {
+    changes.language = language
+  }
+  const changed = Object.keys(changes).length > 0
   const canSave = changed && nickname.length <= NICKNAME_MAX_LENGTH && !saving
   const name = displayName(profile.email, profile.nickname)
 
@@ -86,15 +105,16 @@ export const ProfileView = ({ remote = false, onOpenBoard, onSaved }: ProfileVie
     setSaving(true)
     try {
       const next = remote
-        ? await updateNickname(trimmed)
-        : { ...profile, nickname: trimmed || null }
+        ? await updateProfile(changes)
+        : { ...profile, nickname: trimmed || null, language }
       setProfile(next)
       setNickname(next.nickname ?? '')
+      setLanguage(next.language)
       setError('')
       setSaved(true)
       onSaved?.(next)
     } catch {
-      setError('Unable to save your nickname. Please try again.')
+      setError('Unable to save your profile. Please try again.')
     } finally {
       setSaving(false)
     }
@@ -143,6 +163,26 @@ export const ProfileView = ({ remote = false, onOpenBoard, onSaved }: ProfileVie
             <span className='flex items-start justify-between gap-3 text-xs font-normal text-[var(--gray-text)]'>
               <span>Shown instead of your email across Mission Board. Leave it empty to show your email.</span>
               <Counter length={nickname.length} max={NICKNAME_MAX_LENGTH} />
+            </span>
+          </label>
+          <label className='grid gap-1 text-sm font-semibold text-[var(--navy-dark)]'>
+            Language
+            <select
+              value={language}
+              onChange={(event) => {
+                setLanguage(event.target.value as Language)
+                setSaved(false)
+              }}
+              className={fieldClass}
+            >
+              {Object.entries(LANGUAGES).map(([code, label]) => (
+                <option key={code} value={code}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <span className='text-xs font-normal text-[var(--gray-text)]'>
+              The language Mission Board uses for you.
             </span>
           </label>
           <div className='flex items-center gap-3'>
