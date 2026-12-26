@@ -18,7 +18,8 @@ collections, with `column.cardIds` preserving card order.
   (the Google sign-in allowlist key), nullable `password_hash` (unused since sign-in
   became Google-only), `role` (`admin` or `user`, default `user`), `created_at`,
   nullable `nickname` (at most 32 characters; shown instead of the email once set),
-  and nullable `picture_url` (the Google profile photo, refreshed on every sign-in).
+  nullable `picture_url` (the Google profile photo, refreshed on every sign-in),
+  and `language` (`en` or `es`, default `en`; the language the app shows the user).
 - `boards`: `id` primary key, `user_id` foreign key to `users`, `title`,
   `position`, `created_at`, and `updated_at`. There is no unique constraint on
   `user_id` — a user can own multiple boards.
@@ -77,7 +78,7 @@ before serving requests: `1` the base schema, `2` `cards.completed_at`, `3`
 `users.email` with a nullable `password_hash` (Google sign-in), `4` `users.role`,
 `5` `board_shares`, `6` `cards.created_by`, `7` `labels` with `card_labels`, and
 `8` `card_messages`, `9` `card_attachments`, `10` `users.nickname` with
-`users.picture_url`, and `11` `cards.target_date`.
+`users.picture_url`, `11` `cards.target_date`, and `12` `users.language`.
 Migration 6 credits existing cards to their board's owner, once; afterwards a `NULL`
 creator means a deleted user.
 
@@ -147,10 +148,11 @@ shape as `GET /api/board`.
   thread: `[{ "id", "author", "mine", "body", "createdAt", "editedAt" }]`, where
   `author` is the email (`null` once deleted) and `mine` marks the caller's own.
 - `GET /api/profile` returns the caller's `email`, `nickname`, `pictureUrl`, `role`,
-  and `boards` (as in `GET /api/boards`). `PATCH /api/profile` accepts
+  `language`, and `boards` (as in `GET /api/boards`). `PATCH /api/profile` accepts
   `{ "nickname": "..." }`: trimmed, at most 32 characters, printable; empty clears
-  it. `GET /api/auth/session` carries `nickname` and `pictureUrl` too.
-- `/api/users` is admin-only, and every change returns the refreshed list. `POST` accepts
+  it. `GET /api/auth/session` carries `nickname`, `pictureUrl`, and `language` too.
+- `/api/users` is admin-only, and every change returns the refreshed list, where each
+  user has a `language`. `POST` accepts
   `{ "email": "...", "role": "user", "nickname": "" }` (role and nickname optional).
   `PATCH /api/users/{user_id}` accepts `role`, `nickname`, or both: an omitted field keeps
   its value, and nicknames follow the profile rules. The first user always stays an admin,
