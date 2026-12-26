@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { UsersView } from '@/components/UsersView'
 import { createUser, listUsers, updateUser, type User } from '@/lib/api'
@@ -33,7 +33,9 @@ describe('UsersView', () => {
   })
 
   const openEdit = async (email: string) =>
-    userEvent.click(await screen.findByRole('button', { name: `Edit ${email}` }))
+    userEvent.click(
+      within(await screen.findByRole('table')).getByRole('button', { name: `Edit ${email}` }),
+    )
 
   it('shows roles as text, with no control in the table', async () => {
     render(<UsersView remote />)
@@ -86,14 +88,31 @@ describe('UsersView', () => {
     const added: User = { ...friend, id: 'user-new', username: 'new@example.com', email: 'new@example.com' }
     vi.mocked(createUser).mockResolvedValue([owner, friend, added])
     render(<UsersView remote />)
-    await screen.findByText('friend@example.com')
+    await screen.findByRole('cell', { name: 'friend@example.com' })
 
     await userEvent.click(screen.getByRole('button', { name: 'Add user' }))
     await userEvent.type(screen.getByLabelText('Email'), 'new@example.com')
     await userEvent.click(screen.getByRole('button', { name: 'Add' }))
 
     expect(createUser).toHaveBeenCalledWith('new@example.com', 'user', '')
-    expect(await screen.findByText('new@example.com')).toBeInTheDocument()
+    expect(await screen.findByRole('cell', { name: 'new@example.com' })).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  // Both layouts are in the DOM; CSS shows the list below 1024px, else the table.
+  it('lists users by nickname, or email, with the same actions', async () => {
+    vi.mocked(listUsers).mockResolvedValue([owner, { ...friend, nickname: 'Vetra' }])
+    render(<UsersView remote />)
+    const rows = within(await screen.findByRole('list', { name: 'Users' })).getAllByRole('listitem')
+
+    expect(within(rows[0]).getAllByText('owner@example.com')).toHaveLength(1)
+    expect(within(rows[0]).getByText('Admin')).toBeInTheDocument()
+    expect(within(rows[0]).getByRole('button', { name: /^Delete/ })).toBeDisabled()
+
+    expect(within(rows[1]).getByText('Vetra')).toBeInTheDocument()
+    expect(within(rows[1]).getByText('friend@example.com')).toBeInTheDocument()
+    expect(within(rows[1]).getByRole('button', { name: /^Delete/ })).toBeEnabled()
+    await userEvent.click(within(rows[1]).getByRole('button', { name: /^Edit/ }))
+    expect(screen.getByRole('dialog', { name: 'Edit user' })).toBeInTheDocument()
   })
 })
