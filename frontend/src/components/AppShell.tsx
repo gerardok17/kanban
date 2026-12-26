@@ -8,11 +8,10 @@ import { ProfileView } from '@/components/ProfileView'
 import { SamAssistant } from '@/components/SamAssistant'
 import { UsersView } from '@/components/UsersView'
 import { getSession, type Role } from '@/lib/api'
+import { urlForView, viewFromSearch, type View } from '@/lib/pageUrl'
 import { displayName } from '@/lib/people'
 
 const logo = './mission-board-logo.png'
-
-type View = 'home' | 'users' | 'boards' | 'profile'
 
 type AppShellProps = {
   onLogout?: () => void
@@ -20,11 +19,15 @@ type AppShellProps = {
 }
 
 export const AppShell = ({ onLogout, remote = false }: AppShellProps) => {
-  const [view, setView] = useState<View>('boards')
+  // Rendered only in the browser (AuthGate mounts it), so the URL is available.
+  const [requestedView, setRequestedView] = useState<View>(() =>
+    viewFromSearch(window.location.search),
+  )
   const [email, setEmail] = useState('')
   const [nickname, setNickname] = useState<string | null>(null)
   const [pictureUrl, setPictureUrl] = useState<string | null>(null)
   const [role, setRole] = useState<Role | null>(null)
+  const [sessionChecked, setSessionChecked] = useState(false)
   // A board picked on the Profile page, opened when the Boards view mounts.
   const [boardToOpen, setBoardToOpen] = useState<string | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -41,18 +44,44 @@ export const AppShell = ({ onLogout, remote = false }: AppShellProps) => {
         setPictureUrl(session.pictureUrl)
         setRole(session.role)
       })
-      .catch(() => {})
-  }, [remote])
+      .catch((requestError: { status?: number }) => {
+        // Expired: back to the sign-in page, which returns here afterwards.
+        if (requestError.status === 401) {
+          onLogout?.()
+        }
+      })
+      .finally(() => setSessionChecked(true))
+  }, [remote, onLogout])
 
   // User administration is for admins only (the API enforces it too). The demo
   // mode has no session and keeps showing the page, as before.
   const isAdmin = !remote || role === 'admin'
   const name = email ? displayName(email, nickname) : ''
 
-  const openView = (next: View) => {
-    setView(next)
+  // Users is for admins; anyone else gets the boards, once the role is known.
+  const view =
+    requestedView === 'users' && !isAdmin && sessionChecked
+      ? 'boards'
+      : requestedView
+
+  // Each page is a step in the browser's history, so Back returns to it.
+  const openView = (next: View, boardId: string | null = null) => {
+    if (next !== view) {
+      window.history.pushState(null, '', urlForView(next))
+    }
+    setBoardToOpen(boardId)
+    setRequestedView(next)
     setMenuOpen(false)
   }
+
+  useEffect(() => {
+    const onPopState = () => {
+      setBoardToOpen(null)
+      setRequestedView(viewFromSearch(window.location.search))
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [])
 
   // Close the account menu on an outside click or Escape.
   useEffect(() => {
@@ -83,7 +112,7 @@ export const AppShell = ({ onLogout, remote = false }: AppShellProps) => {
         <div className='mx-auto flex h-20 w-[95vw] max-w-[1500px] items-center justify-between'>
           <button
             type='button'
-            onClick={() => setView('home')}
+            onClick={() => openView('home')}
             className='admin-banner-logo-link'
             aria-label='Home'
           >
@@ -92,10 +121,7 @@ export const AppShell = ({ onLogout, remote = false }: AppShellProps) => {
           <div className='admin-banner-nav'>
             <button
               type='button'
-              onClick={() => {
-                setBoardToOpen(null)
-                setView('boards')
-              }}
+              onClick={() => openView('boards')}
               className={`admin-banner-link ${view === 'boards' ? 'active' : ''}`}
             >
               Boards
@@ -201,10 +227,7 @@ export const AppShell = ({ onLogout, remote = false }: AppShellProps) => {
           <main className='mx-auto max-w-[1500px] px-6 pb-16 pt-10'>
             <ProfileView
               remote={remote}
-              onOpenBoard={(boardId) => {
-                setBoardToOpen(boardId)
-                setView('boards')
-              }}
+              onOpenBoard={(boardId) => openView('boards', boardId)}
               onSaved={(profile) => setNickname(profile.nickname)}
             />
           </main>

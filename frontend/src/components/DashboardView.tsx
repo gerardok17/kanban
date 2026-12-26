@@ -137,7 +137,7 @@ export const DashboardView = ({ onLogout, remote = false }: DashboardViewProps) 
 
   return (
     <div className='admin-page'>
-      <h1>Dashboard</h1>
+      <h1>Statistics</h1>
 
       {error ? (
         <p role='alert' className='text-sm font-semibold text-[var(--accent-red)]'>

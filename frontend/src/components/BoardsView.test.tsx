@@ -53,6 +53,7 @@ describe('BoardsView with shared boards', () => {
   beforeEach(() => {
     // BoardsView mirrors the active board into ?board=; start each test clean.
     window.history.replaceState(null, '', '/')
+    window.localStorage.clear()
     vi.mocked(listBoards).mockResolvedValue([mine, theirs])
     vi.mocked(listBoardMembers).mockResolvedValue([])
     vi.mocked(listLabels).mockResolvedValue([])
@@ -75,6 +76,19 @@ describe('BoardsView with shared boards', () => {
 
     expect(await screen.findByRole('button', { name: /^Theirs/ })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Delete Board' })).not.toBeInTheDocument()
+  })
+
+  it('reopens the last visited board when the URL names none', async () => {
+    const { unmount } = render(<BoardsView remote />)
+    await userEvent.click(await screen.findByRole('button', { name: /^Mine/ }))
+    await userEvent.click(screen.getByRole('button', { name: /Theirs/ }))
+    expect(window.location.search).toBe('?board=Theirs')
+    unmount()
+
+    window.history.replaceState(null, '', '/?abcde')
+    render(<BoardsView remote />)
+    expect(await screen.findByRole('button', { name: /^Theirs/ })).toBeInTheDocument()
+    expect(window.location.search).toBe('?board=Theirs')
   })
 
   it('limits a new board name to 24 characters', async () => {
