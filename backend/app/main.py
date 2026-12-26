@@ -64,10 +64,6 @@ if google_enabled:
     )
 
 
-class ColumnRenameRequest(BaseModel):
-    title: str
-
-
 # Card field limits. Enforced here, not only in the UI, so every client (the web
 # app today, API/MCP clients later) gets the same 422 on oversized input.
 # `details` is Markdown, so its limit counts the markup characters too.
@@ -524,23 +520,6 @@ def delete_label(
 def read_board(session: str | None = Cookie(default=None)) -> dict:
     username = require_session(session)
     return database.get_board_for_user(username)
-
-
-@app.patch("/api/board/columns/{column_id}")
-def rename_board_column(
-    column_id: str,
-    payload: ColumnRenameRequest,
-    session: str | None = Cookie(default=None),
-) -> dict:
-    username = require_session(session)
-    title = payload.title.strip()
-    if not title:
-        raise HTTPException(status_code=422, detail="Column title is required")
-    try:
-        board_id = database.rename_column(username, column_id, title)
-    except ValueError as error:
-        raise HTTPException(status_code=404, detail=str(error)) from error
-    return database.get_board(username, board_id)
 
 
 @app.post("/api/board/cards", status_code=201)

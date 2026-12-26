@@ -11,13 +11,11 @@ describe("KanbanBoard", () => {
     expect(screen.queryByTestId("column-col-review")).not.toBeInTheDocument();
   });
 
-  it("renames a column", async () => {
+  it("shows fixed column names", () => {
     render(<KanbanBoard />);
-    const column = getFirstColumn();
-    const input = within(column).getByLabelText("Column title");
-    await userEvent.clear(input);
-    await userEvent.type(input, "New Name");
-    expect(input).toHaveValue("New Name");
+    const names = screen.getAllByRole("heading", { level: 2 }).map((name) => name.textContent);
+    expect(names).toEqual(["Idea", "To Do", "In Progress", "Done"]);
+    expect(within(getFirstColumn()).queryByRole("textbox")).not.toBeInTheDocument();
   });
 
   it("adds a card through the dialog and removes it", async () => {

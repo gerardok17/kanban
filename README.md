@@ -5,7 +5,7 @@ cards and inline editing. Runs locally in a single Docker container.
 
 ## Features
 
-- Kanban board with fixed, renameable columns
+- Kanban board with four fixed columns
 - Create, edit, and drag-and-drop cards between columns
 - Single-user sign-in (MVP), with a database schema ready for multiple users
 

@@ -117,8 +117,6 @@ def test_the_owner_shares_by_email_and_the_member_works_on_the_board() -> None:
     assert client.patch(f"/api/board/cards/{card_id}", json={"title": "Edited"}).status_code == 200
     move = {"columnId": f"{board_id}-col-progress", "position": 0}
     assert client.post(f"/api/board/cards/{card_id}/move", json=move).status_code == 200
-    rename = client.patch(f"/api/board/columns/{board_id}-col-backlog", json={"title": "Ideas"})
-    assert rename.status_code == 200
     assert client.post(f"/api/board/cards/{card_id}/complete").status_code == 200
     other_id = add_card(board_id, "Another")
     assert client.delete(f"/api/board/cards/{other_id}").status_code == 200
@@ -770,3 +768,25 @@ def test_an_admin_edits_nicknames_and_roles() -> None:
     added = f"new-{token_hex(4)}@example.com"
     assert client.post("/api/users", json={"email": added, "nickname": "Jaal"}).status_code == 201
     assert user(added)["nickname"] == "Jaal"
+
+
+def test_column_names_are_fixed() -> None:
+    owner = make_user("owner")
+    board_id = own_board(owner)
+    fixed = ["Idea", "To Do", "In Progress", "Review", "Done"]
+
+    def names() -> list[str]:
+        return [column["title"] for column in client.get(f"/api/boards/{board_id}").json()["columns"]]
+
+    assert names() == fixed
+    # A name stored back when columns could be renamed no longer shows.
+    run_sql("UPDATE `columns` SET title = 'Terminado' WHERE id = %s", (f"{board_id}-col-done",))
+    assert names() == fixed
+    rename = client.patch(f"/api/board/columns/{board_id}-col-done", json={"title": "Listo"})
+    assert rename.status_code == 405
+
+
+def test_the_starter_board_gets_the_fixed_names_too() -> None:
+    assert database.column_title("col-backlog", "Backlog") == "Idea"
+    assert database.column_title("board-x-col-done", "Terminado") == "Done"
+    assert database.column_title("col-other", "Kept") == "Kept"

@@ -36,7 +36,7 @@ describe("visibleColumns", () => {
     expect(isHiddenColumn("col-done")).toBe(false);
 
     const columns: Column[] = [
-      { id: "col-backlog", title: "Backlog", cardIds: [] },
+      { id: "col-backlog", title: "Idea", cardIds: [] },
       { id: "col-review", title: "Review", cardIds: [] },
       { id: "board-2-col-review", title: "Review", cardIds: [] },
       { id: "col-done", title: "Done", cardIds: [] },

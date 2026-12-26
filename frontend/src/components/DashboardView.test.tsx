@@ -34,7 +34,7 @@ const makeBoard = (): Board => ({
   id: "board-1",
   title: "My Board",
   columns: [
-    { id: "col-backlog", title: "Backlog", cardIds: ["card-1"] },
+    { id: "col-backlog", title: "Idea", cardIds: ["card-1"] },
     { id: "col-done", title: "Done", cardIds: [] },
   ],
   cards: {},
