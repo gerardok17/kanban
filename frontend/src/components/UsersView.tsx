@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
-import { UserDialog, type UserValues } from '@/components/UserDialog'
+import { UserDialog } from '@/components/UserDialog'
 import {
   createUser,
   deleteUser,
@@ -10,9 +10,14 @@ import {
   updateUser,
   type User,
   type UserChanges,
+  type UserValues,
 } from '@/lib/api'
+import { LANGUAGES } from '@/lib/languages'
 
 // Admin-only: AppShell shows this view to admins, and the API enforces it.
+
+const chipClass =
+  'rounded-full bg-[var(--surface)] px-2 py-0.5 text-xs font-semibold text-[var(--gray-text)]'
 
 type UsersViewProps = {
   remote?: boolean
@@ -64,20 +69,26 @@ export const UsersView = ({
     }
   }
 
-  const handleCreate = async ({ email, nickname, role }: UserValues) => {
-    setUsers(await createUser(email, role, nickname))
+  const handleCreate = async (values: UserValues) => {
+    setUsers(await createUser(values))
     setError('')
   }
 
   // Sends only what changed, so it never undoes someone else's change to the
-  // other field.
-  const handleEdit = async (user: User, { nickname, role }: UserValues) => {
+  // other fields.
+  const handleEdit = async (
+    user: User,
+    { nickname, role, language }: UserValues,
+  ) => {
     const changes: UserChanges = {}
     if (nickname !== (user.nickname ?? '')) {
       changes.nickname = nickname
     }
     if (role !== user.role) {
       changes.role = role
+    }
+    if (language !== user.language) {
+      changes.language = language
     }
     const next = await updateUser(user.id, changes)
     setUsers(next)
@@ -159,8 +170,16 @@ export const UsersView = ({
                     <span className='min-w-0 font-semibold break-words'>
                       {user.nickname || email}
                     </span>
-                    <span className='shrink-0 rounded-full bg-[var(--surface)] px-2 py-0.5 text-xs font-semibold text-[var(--gray-text)]'>
-                      {user.role === 'admin' ? 'Admin' : 'User'}
+                    <span className='flex shrink-0 gap-1'>
+                      <span
+                        className={`${chipClass} uppercase`}
+                        title={LANGUAGES[user.language]}
+                      >
+                        {user.language}
+                      </span>
+                      <span className={chipClass}>
+                        {user.role === 'admin' ? 'Admin' : 'User'}
+                      </span>
                     </span>
                   </div>
                   {user.nickname ? (
@@ -189,6 +208,7 @@ export const UsersView = ({
                 <th>Email</th>
                 <th>Nickname</th>
                 <th>Role</th>
+                <th>Language</th>
                 <th>Created</th>
                 <th>Action</th>
               </tr>
@@ -202,6 +222,7 @@ export const UsersView = ({
                   <td>
                     {user.role === 'admin' ? 'Admin' : 'User'}
                   </td>
+                  <td>{LANGUAGES[user.language]}</td>
                   <td>
                     {user.created_at
                       ? new Date(user.created_at).toLocaleString()

@@ -153,10 +153,11 @@ shape as `GET /api/board`.
   it. `GET /api/auth/session` carries `nickname`, `pictureUrl`, and `language` too.
 - `/api/users` is admin-only, and every change returns the refreshed list, where each
   user has a `language`. `POST` accepts
-  `{ "email": "...", "role": "user", "nickname": "" }` (role and nickname optional).
-  `PATCH /api/users/{user_id}` accepts `role`, `nickname`, or both: an omitted field keeps
-  its value, and nicknames follow the profile rules. The first user always stays an admin,
-  and admins cannot remove their own admin role (`400`, and nothing is saved).
+  `{ "email": "...", "role": "user", "nickname": "", "language": "en" }` (all but the
+  email optional). `PATCH /api/users/{user_id}` accepts any of `role`, `nickname`, and
+  `language` (`en` or `es`): an omitted field keeps its value, and nicknames follow the
+  profile rules. The first user always stays an admin, and admins cannot remove their own
+  admin role (`400`, and nothing is saved).
 - `GET /api/sam/avatar/{mood}` (signed in) returns SAM's avatar for a known mood (`happy`)
   as `image/webp` with `Cache-Control: private`, from the read-only `SAM_AVATAR_DIR`
   (`/app/data/sam-avatar`): `sam-<mood>-256.webp`, else `sam-<mood>-1024.webp`. An unknown

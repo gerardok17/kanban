@@ -3,10 +3,9 @@
 import { useEffect, useEffectEvent, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Counter } from '@/components/Counter'
-import type { Role, User } from '@/lib/api'
+import type { Role, User, UserValues } from '@/lib/api'
+import { LANGUAGES, type Language } from '@/lib/languages'
 import { NICKNAME_MAX_LENGTH } from '@/lib/people'
-
-export type UserValues = { email: string; nickname: string; role: Role }
 
 type UserDialogProps = {
   // The user to edit; without one, the dialog adds a new user.
@@ -18,9 +17,9 @@ type UserDialogProps = {
   onClose: () => void
 }
 
-// Adds an email to the sign-in allowlist, or edits a user's nickname and role
-// (the email is their Google sign-in, so it stays fixed). Like the card dialog,
-// it closes only with Esc, the X, or Cancel — never on a backdrop click.
+// Adds an email to the sign-in allowlist, or edits a user's nickname, role, and
+// language (the email is their Google sign-in, so it stays fixed). Like the card
+// dialog, it closes only with Esc, the X, or Cancel — never on a backdrop click.
 export const UserDialog = ({
   user,
   roleLockedReason,
@@ -31,6 +30,7 @@ export const UserDialog = ({
   const [email, setEmail] = useState(user ? (user.email ?? user.username) : '')
   const [nickname, setNickname] = useState(user?.nickname ?? '')
   const [role, setRole] = useState<Role>(user?.role ?? 'user')
+  const [language, setLanguage] = useState<Language>(user?.language ?? 'en')
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
@@ -51,7 +51,8 @@ export const UserDialog = ({
   const unchanged =
     user !== undefined &&
     nickname.trim() === (user.nickname ?? '') &&
-    role === user.role
+    role === user.role &&
+    language === user.language
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -62,7 +63,7 @@ export const UserDialog = ({
     }
     setSubmitting(true)
     try {
-      await onSave({ email: trimmed, nickname: nickname.trim(), role })
+      await onSave({ email: trimmed, nickname: nickname.trim(), role, language })
       onClose()
     } catch (requestError) {
       setError(
@@ -152,19 +153,34 @@ export const UserDialog = ({
             </span>
             <Counter length={nickname.length} max={NICKNAME_MAX_LENGTH} />
           </div>
-          <label>
-            Role
-            <select
-              value={role}
-              onChange={(event) => setRole(event.target.value as Role)}
-              disabled={roleLockedReason !== undefined}
-              aria-describedby={roleLockedReason ? 'user-role-hint' : undefined}
-              className='disabled:cursor-not-allowed disabled:opacity-60'
-            >
-              <option value='user'>User</option>
-              <option value='admin'>Admin</option>
-            </select>
-          </label>
+          <div className='grid grid-cols-2 gap-3'>
+            <label>
+              Role
+              <select
+                value={role}
+                onChange={(event) => setRole(event.target.value as Role)}
+                disabled={roleLockedReason !== undefined}
+                aria-describedby={roleLockedReason ? 'user-role-hint' : undefined}
+                className='disabled:cursor-not-allowed disabled:opacity-60'
+              >
+                <option value='user'>User</option>
+                <option value='admin'>Admin</option>
+              </select>
+            </label>
+            <label>
+              Language
+              <select
+                value={language}
+                onChange={(event) => setLanguage(event.target.value as Language)}
+              >
+                {Object.entries(LANGUAGES).map(([code, name]) => (
+                  <option key={code} value={code}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
           {roleLockedReason ? (
             <p
               id='user-role-hint'

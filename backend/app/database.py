@@ -535,7 +535,11 @@ def set_nickname(username: str, nickname: str | None) -> dict[str, Any]:
 
 
 def create_allowlisted_user(
-    user_id: str, email: str, role: str = "user", nickname: str | None = None
+    user_id: str,
+    email: str,
+    role: str = "user",
+    nickname: str | None = None,
+    language: str = "en",
 ) -> None:
     """Add an email to the allowlist. The user signs in with Google only, so no
     password is stored; username mirrors the email so board ownership works, and
@@ -552,9 +556,9 @@ def create_allowlisted_user(
         now = utc_now()
         _exec(
             connection,
-            "INSERT INTO users(id, username, password_hash, email, nickname, role, created_at) "
-            "VALUES (%s, %s, NULL, %s, %s, %s, %s)",
-            (user_id, normalized, normalized, nickname, role, now),
+            "INSERT INTO users(id, username, password_hash, email, nickname, role, language, created_at) "
+            "VALUES (%s, %s, NULL, %s, %s, %s, %s, %s)",
+            (user_id, normalized, normalized, nickname, role, language, now),
         )
         board_id = f"board-{token_urlsafe(12)}"
         _exec(
@@ -573,8 +577,8 @@ def create_allowlisted_user(
 
 
 def update_user(user_id: str, changes: dict[str, str | None], admin_username: str) -> None:
-    """Apply an admin's changes to a user: `role`, `nickname`, or both. Either
-    all of them are saved or none."""
+    """Apply an admin's changes to a user: any of `role`, `nickname`, and
+    `language`. Either all of them are saved or none."""
     with connect() as connection:
         target = _one(connection, "SELECT id, username FROM users WHERE id = %s", (user_id,))
         if target is None:
@@ -591,6 +595,12 @@ def update_user(user_id: str, changes: dict[str, str | None], admin_username: st
                 connection,
                 "UPDATE users SET nickname = %s WHERE id = %s",
                 (changes["nickname"], user_id),
+            )
+        if "language" in changes:
+            _exec(
+                connection,
+                "UPDATE users SET language = %s WHERE id = %s",
+                (changes["language"], user_id),
             )
 
 

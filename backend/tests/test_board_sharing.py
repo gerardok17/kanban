@@ -811,3 +811,22 @@ def test_everyone_starts_in_english_even_users_from_before_languages() -> None:
     run_sql("UPDATE users SET language = 'es' WHERE username = %s", (member,))
     database.initialize_database()
     assert client.get("/api/profile").json()["language"] == "es"
+
+
+def test_an_admin_sets_each_users_language() -> None:
+    admin = make_user("admin")
+    run_sql("UPDATE users SET role = 'admin' WHERE username = %s", (admin,))
+    as_user(admin)
+    email = f"new-{token_hex(4)}@example.com"
+    body = {"email": email, "nickname": "Jaal", "language": "es"}
+
+    def user(users: list[dict]) -> dict:
+        return next(u for u in users if u["email"] == email)
+
+    added = user(client.post("/api/users", json=body).json())
+    assert added["language"] == "es"
+    # Other changes leave the language alone, and the other way around.
+    renamed = user(client.patch(f"/api/users/{added['id']}", json={"nickname": "Ama"}).json())
+    assert (renamed["nickname"], renamed["language"]) == ("Ama", "es")
+    changed = user(client.patch(f"/api/users/{added['id']}", json={"language": "en"}).json())
+    assert (changed["nickname"], changed["language"]) == ("Ama", "en")

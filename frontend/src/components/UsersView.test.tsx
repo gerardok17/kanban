@@ -16,6 +16,7 @@ const owner: User = {
   email: 'owner@example.com',
   nickname: null,
   role: 'admin',
+  language: 'en',
   created_at: null,
 }
 const friend: User = {
@@ -24,6 +25,7 @@ const friend: User = {
   email: 'friend@example.com',
   nickname: null,
   role: 'user',
+  language: 'es',
   created_at: null,
 }
 
@@ -61,6 +63,19 @@ describe('UsersView', () => {
     expect(onOwnNicknameChange).not.toHaveBeenCalled()
   })
 
+  it('shows each language, and changes only that', async () => {
+    vi.mocked(updateUser).mockResolvedValue([owner, { ...friend, language: 'en' }])
+    render(<UsersView remote />)
+    expect(await screen.findByRole('cell', { name: 'English' })).toBeInTheDocument()
+    expect(screen.getByRole('cell', { name: 'Español' })).toBeInTheDocument()
+
+    await openEdit('friend@example.com')
+    await userEvent.selectOptions(screen.getByLabelText('Language'), 'English')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(updateUser).toHaveBeenCalledWith('user-friend', { language: 'en' })
+    expect(await screen.findAllByRole('cell', { name: 'English' })).toHaveLength(2)
+  })
+
   it('keeps the owner an admin, and reports your own new nickname', async () => {
     vi.mocked(updateUser).mockResolvedValue([{ ...owner, nickname: 'Pathfinder' }, friend])
     const onOwnNicknameChange = vi.fn()
@@ -94,7 +109,12 @@ describe('UsersView', () => {
     await userEvent.type(screen.getByLabelText('Email'), 'new@example.com')
     await userEvent.click(screen.getByRole('button', { name: 'Add' }))
 
-    expect(createUser).toHaveBeenCalledWith('new@example.com', 'user', '')
+    expect(createUser).toHaveBeenCalledWith({
+      email: 'new@example.com',
+      nickname: '',
+      role: 'user',
+      language: 'en',
+    })
     expect(await screen.findByRole('cell', { name: 'new@example.com' })).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
@@ -109,6 +129,7 @@ describe('UsersView', () => {
     expect(within(rows[0]).getByText('Admin')).toBeInTheDocument()
     expect(within(rows[0]).getByRole('button', { name: /^Delete/ })).toBeDisabled()
 
+    expect(within(rows[1]).getByTitle('Español')).toBeInTheDocument()
     expect(within(rows[1]).getByText('Vetra')).toBeInTheDocument()
     expect(within(rows[1]).getByText('friend@example.com')).toBeInTheDocument()
     expect(within(rows[1]).getByRole('button', { name: /^Delete/ })).toBeEnabled()

@@ -154,6 +154,8 @@ class LabelRequest(BaseModel):
 
 # App-level roles; mirrors database.USER_ROLES.
 UserRole = Literal["admin", "user"]
+# The languages the app can be shown in.
+UserLanguage = Literal["en", "es"]
 
 
 NICKNAME_MAX_LENGTH = 32
@@ -171,12 +173,14 @@ class UserCreateRequest(BaseModel):
     email: str
     role: UserRole = "user"
     nickname: str = Field(default="", max_length=NICKNAME_MAX_LENGTH)
+    language: UserLanguage = "en"
 
 
 class UserUpdateRequest(BaseModel):
     # An omitted field keeps its value; an empty nickname clears it.
     role: UserRole | None = None
     nickname: str | None = Field(default=None, max_length=NICKNAME_MAX_LENGTH)
+    language: UserLanguage | None = None
 
 
 def require_session(session: str | None) -> str:
@@ -301,7 +305,7 @@ def create_user(
     nickname = clean_nickname(payload.nickname)
     user_id = f"user-{token_urlsafe(12)}"
     try:
-        database.create_allowlisted_user(user_id, email, payload.role, nickname)
+        database.create_allowlisted_user(user_id, email, payload.role, nickname, payload.language)
     except ValueError as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
     return database.list_users()
@@ -319,6 +323,8 @@ def update_user(
         changes["role"] = payload.role
     if payload.nickname is not None:
         changes["nickname"] = clean_nickname(payload.nickname)
+    if payload.language is not None:
+        changes["language"] = payload.language
     try:
         database.update_user(user_id, changes, admin)
     except ValueError as error:
