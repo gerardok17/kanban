@@ -10,7 +10,6 @@ type KanbanColumnProps = {
   cards: Card[];
   // The board's labels, to show the ones each card carries.
   labels: Label[];
-  onRename: (columnId: string, title: string) => void;
   // Open the card dialog: to create a card in this column, or to view/edit one.
   onAddCard: (columnId: string) => void;
   onViewCard: (cardId: string) => void;
@@ -29,7 +28,6 @@ export const KanbanColumn = ({
   column,
   cards,
   labels,
-  onRename,
   onAddCard,
   onViewCard,
   onViewMessages,
@@ -41,13 +39,6 @@ export const KanbanColumn = ({
   onCompleteCard,
 }: KanbanColumnProps) => {
   const { setNodeRef, isOver } = useDroppable({ id: column.id });
-
-  const commitTitle = (value: string) => {
-    const nextTitle = value.trim();
-    if (nextTitle && nextTitle !== column.title) {
-      onRename(column.id, nextTitle);
-    }
-  };
 
   return (
     <section
@@ -65,18 +56,9 @@ export const KanbanColumn = ({
               {cards.length} cards
             </span>
           </div>
-          <input
-            key={column.title}
-            defaultValue={column.title}
-            onBlur={(event) => commitTitle(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.currentTarget.blur();
-              }
-            }}
-            className="mt-3 w-full bg-transparent font-display text-lg font-semibold text-[var(--navy-dark)] outline-none"
-            aria-label="Column title"
-          />
+          <h2 className="mt-3 font-display text-lg font-semibold text-[var(--navy-dark)]">
+            {column.title}
+          </h2>
         </div>
       </div>
       <div

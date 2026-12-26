@@ -58,14 +58,25 @@ class AttachmentLimitError(Exception):
 # so it has at most eight labels. Only the key is stored; the UI owns the hex.
 LABEL_COLORS = ("blue", "green", "yellow", "red", "gray", "purple", "pink", "orange")
 
-# Default columns every new board starts with (renameable in the UI).
+# The columns of every board. Their names are fixed: boards show these, matched by
+# id, whatever title is stored (older boards could rename them). The UI hides Review.
 DEFAULT_COLUMNS = [
-    ("col-backlog", "Backlog", 0),
+    ("col-backlog", "Idea", 0),
     ("col-discovery", "To Do", 1),
     ("col-progress", "In Progress", 2),
     ("col-review", "Review", 3),
     ("col-done", "Done", 4),
 ]
+
+
+def column_title(column_id: str, stored_title: str) -> str:
+    """The fixed name of a column. Ids are `<board id>-col-done`, or the bare
+    `col-done` on the original starter board."""
+    for key, title, _ in DEFAULT_COLUMNS:
+        if column_id == key or column_id.endswith(f"-{key}"):
+            return title
+    return stored_title
+
 
 SCHEMA_STATEMENTS = [
     """
@@ -1050,7 +1061,7 @@ def _read_board(connection: Connection, board_id: str) -> dict[str, Any]:
         "columns": [
             {
                 "id": column["id"],
-                "title": column["title"],
+                "title": column_title(column["id"], column["title"]),
                 "cardIds": card_ids_by_column[column["id"]],
             }
             for column in columns
@@ -1085,22 +1096,6 @@ def _read_board(connection: Connection, board_id: str) -> dict[str, Any]:
 
 
 # --- Column / card mutations (return the affected board id) ----------------
-
-
-def rename_column(username: str, column_id: str, title: str) -> str:
-    with connect() as connection:
-        board_id = _board_id_for_column(connection, username, column_id)
-        _exec(
-            connection,
-            "UPDATE `columns` SET title = %s WHERE id = %s AND board_id = %s",
-            (title, column_id, board_id),
-        )
-        _exec(
-            connection,
-            "UPDATE boards SET updated_at = %s WHERE id = %s",
-            (utc_now(), board_id),
-        )
-    return board_id
 
 
 def _set_card_labels(

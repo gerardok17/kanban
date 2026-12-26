@@ -31,7 +31,6 @@ vi.mock('@/lib/api', () => ({
   moveCard: vi.fn(),
   remoteAttachments: { list: vi.fn(), upload: vi.fn(), remove: vi.fn(), url: vi.fn() },
   remoteMessages: { list: vi.fn(), post: vi.fn(), edit: vi.fn(), remove: vi.fn() },
-  renameColumn: vi.fn(),
 }))
 
 const mine: BoardSummary = {
@@ -105,7 +104,7 @@ describe('BoardsView with shared boards', () => {
     const boardWith = (label: Label) => ({
       id: 'board-mine',
       title: 'Mine',
-      columns: [{ id: 'board-mine-col-backlog', title: 'Backlog', cardIds: ['card-1'] }],
+      columns: [{ id: 'board-mine-col-backlog', title: 'Idea', cardIds: ['card-1'] }],
       cards: { 'card-1': { id: 'card-1', title: 'Fix login', details: '', labelIds: [label.id] } },
       labels: [label],
       completed: [],

@@ -17,7 +17,7 @@ This directory contains the existing Next.js Kanban Studio frontend. It is curre
 - `src/app/page.tsx` is the app entry point and renders `KanbanBoard`.
 - `src/app/layout.tsx` loads the Manrope body font, Space Grotesk display font, metadata, and global CSS.
 - `src/app/globals.css` defines the project color variables and base styles.
-- `src/components/KanbanBoard.tsx` owns the in-memory board state, drag handlers, column renaming, and card creation/deletion.
+- `src/components/KanbanBoard.tsx` owns the in-memory board state, drag handlers, and card creation/deletion.
 - `src/components/KanbanColumn.tsx` renders a droppable column, its sortable cards, and the "Add a card" button.
 - `src/components/KanbanCard.tsx` renders a sortable card: title, a 5-line Markdown preview, its labels, and view / edit / delete actions. Its footer shows the card's target date (`src/components/TargetDateBadge.tsx`) left of the actions: red once the day has passed, yellow today and tomorrow, plain before that. Cards in the Done column hide it there (Complete takes that spot); the date stays stored.
 - `src/components/KanbanCardPreview.tsx` renders the drag overlay.
@@ -50,7 +50,7 @@ Run these from `frontend/`:
 
 - `/` displays the sign-in form until the MVP credentials are accepted, then displays the Kanban board. The board data carries five columns; the `Review` column is hidden from the UI (see `visibleColumns` in `src/lib/kanban.ts`), so four are shown.
 - The board starts from `initialData` on every page load and is not persisted.
-- Columns can be renamed in place.
+- Column names are fixed (Idea, To Do, In Progress, Done). The API sends them by column id, so Statistics adds up each column across boards.
 - Cards can be added and removed.
 - Cards can be reordered within a column or moved between columns with drag and drop.
 - There is no database yet.

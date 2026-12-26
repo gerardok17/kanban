@@ -6,7 +6,7 @@ import { createDemoMessages, type CardMessage, type MessagesSource } from '@/lib
 
 const card = { id: 'card-1', title: 'Thread card', details: '', messageCount: 1 }
 const board = {
-  columns: [{ id: 'col-backlog', title: 'Backlog', cardIds: [] }],
+  columns: [{ id: 'col-backlog', title: 'Idea', cardIds: [] }],
   initialColumnId: 'col-backlog',
   labels: [],
   card,

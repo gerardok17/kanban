@@ -11,7 +11,7 @@ import {
 
 const card = { id: 'card-1', title: 'Files card', details: '', attachmentCount: 0 }
 const board = {
-  columns: [{ id: 'col-backlog', title: 'Backlog', cardIds: [] }],
+  columns: [{ id: 'col-backlog', title: 'Idea', cardIds: [] }],
   initialColumnId: 'col-backlog',
   labels: [],
   card,

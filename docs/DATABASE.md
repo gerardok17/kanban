@@ -106,7 +106,9 @@ creator means a deleted user.
   a board is returned.
 - Every card belongs to exactly one column in its board.
 - A card move and its position updates occur in one transaction.
-- Renaming a column trims surrounding whitespace and rejects an empty title.
+- Column names are fixed: Idea, To Do, In Progress, Review (hidden in the UI), and
+  Done. The API derives them from the column ID; the stored `columns.title` may hold
+  an older custom name and is not shown.
 - Board titles are required and trimmed, at most 24 characters on create and rename;
   older, longer ones keep working.
 - Card titles are required and trimmed; details may be empty or null.
@@ -118,9 +120,8 @@ creator means a deleted user.
 A fresh database seeds one user and one empty board with five columns and no
 cards. The second column is displayed as `To Do` and keeps the stable ID
 `col-discovery`. Empty columns are valid and are represented with an empty
-`cardIds` array. Renaming a column changes only its title; moving a card changes
-only its position membership and ordering. Unknown or duplicate card references
-are invalid.
+`cardIds` array. Moving a card changes only its position membership and
+ordering. Unknown or duplicate card references are invalid.
 
 ## Part 6 API contract
 
@@ -129,7 +130,6 @@ Successful mutation routes return the complete current board using the same
 shape as `GET /api/board`.
 
 - `GET /api/board` reads the signed-in user's board.
-- `PATCH /api/board/columns/{column_id}` accepts `{ "title": "..." }`.
 - `POST /api/board/cards` accepts `{ "columnId": "...", "title": "...", "details": "...", "labelIds": [], "targetDate": "YYYY-MM-DD" }`;
   `targetDate` is optional (null or left out for none) and must be exactly `YYYY-MM-DD`, a real day,
   year 1000 or later. Board cards carry `targetDate` (`"YYYY-MM-DD"` or null).

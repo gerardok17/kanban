@@ -5,7 +5,7 @@
 This project is building a Project Management App. Key features:
 - A user can sign in
 - When signed in, the user sees a Kanban board representing their project
-- The Kanban board has fixed columns that can be renamed
+- The Kanban board has four fixed columns: Idea, To Do, In Progress, and Done
 - The cards on the Kanban board can be moved with drag and drop, and edited
 
 ## Limitations

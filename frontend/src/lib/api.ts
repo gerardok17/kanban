@@ -43,12 +43,6 @@ export const getSession = () => request<Session>("/api/auth/session");
 
 export const getBoard = () => request<BoardData>("/api/board");
 
-export const renameColumn = (columnId: string, title: string) =>
-  request<BoardData>(`/api/board/columns/${columnId}`, {
-    method: "PATCH",
-    body: JSON.stringify({ title }),
-  });
-
 export const addCard = (
   columnId: string,
   title: string,

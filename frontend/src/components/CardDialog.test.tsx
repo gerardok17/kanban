@@ -18,7 +18,7 @@ const feature: Label = { id: 'label-feature', name: 'Feature', color: 'blue', ca
 const bug: Label = { id: 'label-bug', name: 'Bug', color: 'red', cardCount: 1 }
 const board = {
   columns: [
-    { id: 'col-backlog', title: 'Backlog', cardIds: [] },
+    { id: 'col-backlog', title: 'Idea', cardIds: [] },
     { id: 'col-progress', title: 'In Progress', cardIds: [] },
     { id: 'col-done', title: 'Done', cardIds: [] },
   ],
@@ -62,7 +62,7 @@ describe('CardDialog', () => {
     const select = screen.getByLabelText('Status')
     expect(select).toHaveValue('col-backlog')
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
-      'Backlog',
+      'Idea',
       'In Progress',
       'Done',
     ])

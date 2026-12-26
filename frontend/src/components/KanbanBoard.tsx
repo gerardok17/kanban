@@ -25,7 +25,6 @@ import {
   moveCard as moveRemoteCard,
   remoteAttachments,
   remoteMessages,
-  renameColumn,
 } from '@/lib/api'
 import {
   createId,
@@ -171,19 +170,6 @@ export const KanbanBoard = ({
     setBoard((prev) => ({
       ...prev,
       columns: moveCard(prev.columns, active.id as string, over.id as string),
-    }))
-  }
-
-  const handleRenameColumn = (columnId: string, title: string) => {
-    if (remote) {
-      void applyRemoteChange(() => renameColumn(columnId, title))
-      return
-    }
-    setBoard((prev) => ({
-      ...prev,
-      columns: prev.columns.map((column) =>
-        column.id === columnId ? { ...column, title } : column,
-      ),
     }))
   }
 
@@ -354,7 +340,6 @@ export const KanbanBoard = ({
               column={column}
               cards={column.cardIds.map((cardId) => board.cards[cardId])}
               labels={labels}
-              onRename={handleRenameColumn}
               onAddCard={(columnId) => setCardDialog({ mode: 'create', columnId })}
               onViewCard={(cardId) => setCardDialog({ mode: 'view', cardId })}
               onViewMessages={(cardId) =>
