@@ -15,6 +15,7 @@ import {
 import { CardDialog, type CardDialogMode, type CardDialogTab } from '@/components/CardDialog'
 import { KanbanColumn } from '@/components/KanbanColumn'
 import { KanbanCardPreview } from '@/components/KanbanCardPreview'
+import { useTexts, type Texts } from '@/i18n'
 import {
   addCard,
   completeCard,
@@ -58,10 +59,12 @@ export const KanbanBoard = ({
   // Bumped after the board's labels change in the header, to reload the board.
   labelsVersion?: number
 }) => {
+  const t = useTexts()
   const [board, setBoard] = useState<BoardData>(() => initialData)
   const [activeCardId, setActiveCardId] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(remote)
-  const [error, setError] = useState('')
+  // What failed, not its text: the message follows the user's language.
+  const [error, setError] = useState<keyof Texts['board']['errors'] | null>(null)
   const [cardDialog, setCardDialog] = useState<CardDialogState | null>(null)
   // Card threads: the API, or memory for the demo board.
   const [messages] = useState(() => (remote ? remoteMessages : createDemoMessages()))
@@ -82,7 +85,7 @@ export const KanbanBoard = ({
           onLogout?.()
           return
         }
-        setError('Unable to load the board. Please try again.')
+        setError('load')
       })
       .finally(() => setIsLoading(false))
   }, [onLogout, remote, boardId])
@@ -107,7 +110,7 @@ export const KanbanBoard = ({
           onLogout?.()
           return
         }
-        setError('Unable to load the board. Please try again.')
+        setError('load')
       })
   }, [onLogout, remote, boardId, labelsVersion])
 
@@ -115,13 +118,13 @@ export const KanbanBoard = ({
     try {
       const nextBoard = await change()
       setBoard(nextBoard)
-      setError('')
+      setError(null)
     } catch (requestError) {
       if ((requestError as { status?: number }).status === 401) {
         onLogout?.()
         return
       }
-      setError('Unable to save that change. Your board was not updated.')
+      setError('save')
     }
   }
 
@@ -189,7 +192,7 @@ export const KanbanBoard = ({
       ...prev,
       cards: {
         ...prev.cards,
-        [id]: { id, title, details: details || 'No details yet.', labelIds, targetDate },
+        [id]: { id, title, details: details || t.board.noDetails, labelIds, targetDate },
       },
       columns: prev.columns.map((column) =>
         column.id === columnId
@@ -220,7 +223,7 @@ export const KanbanBoard = ({
         [cardId]: {
           ...prev.cards[cardId],
           title,
-          details: details || 'No details yet.',
+          details: details || t.board.noDetails,
           labelIds,
           targetDate,
         },
@@ -313,7 +316,7 @@ export const KanbanBoard = ({
   if (isLoading) {
     return (
       <main className='flex min-h-[60vh] items-center justify-center text-sm text-[var(--gray-text)]'>
-        Loading board...
+        {t.board.loading}
       </main>
     )
   }
@@ -322,7 +325,7 @@ export const KanbanBoard = ({
     <main className='relative mx-auto flex max-w-[1500px] flex-col gap-10 px-6 pb-16 pt-10'>
       {error ? (
         <p role='alert' className='text-sm font-semibold text-[var(--accent-red)]'>
-          {error}
+          {t.board.errors[error]}
         </p>
       ) : null}
 

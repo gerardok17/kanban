@@ -4,6 +4,8 @@ import { useEffect, useEffectEvent, useRef, useState, type DragEvent } from 'rea
 import { createPortal } from 'react-dom'
 import clsx from 'clsx'
 import { PersonName } from '@/components/PersonName'
+import { useTexts, type Texts } from '@/i18n'
+import type { ApiError } from '@/lib/api'
 import { formatDateTime } from '@/lib/dates'
 import {
   ATTACHMENT_ACCEPT,
@@ -11,6 +13,7 @@ import {
   attachmentProblem,
   formatFileSize,
   isImage,
+  type AttachmentProblem,
   type AttachmentsSource,
   type CardAttachment,
 } from '@/lib/attachments'
@@ -24,8 +27,14 @@ type CardFilesProps = {
   onCountChange: (count: number) => void
 }
 
-// A file on its way up, or one that was refused (with the reason).
-type Upload = { key: number; name: string; progress: number; error?: string }
+// A file on its way up, or one that was refused: by the checks here, by the
+// server (with its own explanation), or because the upload itself failed.
+type Upload = {
+  key: number
+  name: string
+  progress: number
+  error?: AttachmentProblem | 'failed' | { detail: string }
+}
 
 const smallButtonClass =
   'rounded-full px-2 py-0.5 text-xs font-semibold text-[var(--gray-text)] transition hover:bg-black/5 hover:text-[var(--navy-dark)]'
@@ -44,8 +53,10 @@ const FileIcon = () => (
 // previews, and the uploads in flight. Images open in a viewer, PDFs in a new
 // tab. Uploads run one at a time and keep going if the dialog closes.
 export const CardFiles = ({ cardId, source, active, onCountChange }: CardFilesProps) => {
+  const t = useTexts()
   const [files, setFiles] = useState<CardAttachment[] | null>(null)
-  const [error, setError] = useState('')
+  // What failed, not its text: the message follows the user's language.
+  const [error, setError] = useState<keyof Texts['files']['errors'] | null>(null)
   const [uploads, setUploads] = useState<Upload[]>([])
   const [dragging, setDragging] = useState(false)
   const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null)
@@ -67,7 +78,7 @@ export const CardFiles = ({ cardId, source, active, onCountChange }: CardFilesPr
       })
       .catch(() => {
         if (active) {
-          setError('Unable to load the files. Please try again.')
+          setError('load')
         }
       })
     return () => {
@@ -77,7 +88,7 @@ export const CardFiles = ({ cardId, source, active, onCountChange }: CardFilesPr
 
   const received = (list: CardAttachment[]) => {
     setFiles(list)
-    setError('')
+    setError(null)
     onCountChange(list.length)
   }
 
@@ -93,7 +104,7 @@ export const CardFiles = ({ cardId, source, active, onCountChange }: CardFilesPr
       ATTACHMENTS_PER_CARD - (files?.length ?? 0) - uploads.filter((upload) => !upload.error).length
     const batch = picked.map((file) => {
       const problem =
-        attachmentProblem(file) ?? (room > 0 ? null : `A card can have at most ${ATTACHMENTS_PER_CARD} files`)
+        attachmentProblem(file) ?? (room > 0 ? null : ('full' as const))
       if (!problem) {
         room -= 1
       }
@@ -116,9 +127,8 @@ export const CardFiles = ({ cardId, source, active, onCountChange }: CardFilesPr
         received(await source.upload(cardId, file, (progress) => updateUpload(key, { progress })))
         setUploads((prev) => prev.filter((upload) => upload.key !== key))
       } catch (uploadError) {
-        updateUpload(key, {
-          error: uploadError instanceof Error ? uploadError.message : 'Unable to upload this file.',
-        })
+        const { detail } = uploadError as ApiError
+        updateUpload(key, { error: detail ? { detail } : 'failed' })
       }
     }
   }
@@ -167,13 +177,20 @@ export const CardFiles = ({ cardId, source, active, onCountChange }: CardFilesPr
     try {
       received(await source.remove(cardId, attachmentId))
     } catch {
-      setError('Unable to delete the file. Please try again.')
+      setError('delete')
     }
   }
 
   const count = files?.length ?? 0
   const full = count >= ATTACHMENTS_PER_CARD
   const images = (files ?? []).filter(isImage)
+
+  const uploadErrorText = (reason: NonNullable<Upload['error']>) => {
+    if (typeof reason === 'object') {
+      return reason.detail
+    }
+    return reason === 'failed' ? t.files.errors.upload : t.files.problems[reason]
+  }
 
   return (
     <div className='space-y-3'>
@@ -194,29 +211,26 @@ export const CardFiles = ({ cardId, source, active, onCountChange }: CardFilesPr
         )}
       >
         <p className='text-sm text-[var(--navy-dark)]'>
-          Drop files here, paste a screenshot, or{' '}
+          {t.files.drop}{' '}
           <button
             type='button'
             onClick={() => inputRef.current?.click()}
             disabled={full}
             className='font-semibold text-[var(--primary-blue)] underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:opacity-40'
           >
-            choose files
+            {t.files.chooseInline}
           </button>
         </p>
         <p className='mt-1 text-xs text-[var(--gray-text)]'>
-          PDF, PNG, JPG, GIF, or WEBP · up to 10 MB each ·{' '}
-          <span className='tabular-nums'>
-            {count}/{ATTACHMENTS_PER_CARD}
-          </span>{' '}
-          files
+          {t.files.limits} ·{' '}
+          <span className='tabular-nums'>{t.files.count(count, ATTACHMENTS_PER_CARD)}</span>
         </p>
         <input
           ref={inputRef}
           type='file'
           multiple
           accept={ATTACHMENT_ACCEPT}
-          aria-label='Choose files'
+          aria-label={t.files.choose}
           className='hidden'
           onChange={(event) => {
             void addFiles(Array.from(event.target.files ?? []))
@@ -226,7 +240,7 @@ export const CardFiles = ({ cardId, source, active, onCountChange }: CardFilesPr
       </div>
 
       {uploads.length > 0 ? (
-        <ul aria-label='Uploads' className='space-y-1'>
+        <ul aria-label={t.files.uploads} className='space-y-1'>
           {uploads.map((upload) => (
             <li key={upload.key} className='rounded-lg border border-black/5 bg-white/80 px-3 py-1.5 text-xs'>
               <div className='flex items-center justify-between gap-2'>
@@ -237,10 +251,10 @@ export const CardFiles = ({ cardId, source, active, onCountChange }: CardFilesPr
                   <button
                     type='button'
                     onClick={() => setUploads((prev) => prev.filter((item) => item.key !== upload.key))}
-                    aria-label={`Dismiss ${upload.name}`}
+                    aria-label={t.files.dismissFile(upload.name)}
                     className={smallButtonClass}
                   >
-                    Dismiss
+                    {t.files.dismiss}
                   </button>
                 ) : (
                   <span className='tabular-nums text-[var(--gray-text)]'>
@@ -250,12 +264,12 @@ export const CardFiles = ({ cardId, source, active, onCountChange }: CardFilesPr
               </div>
               {upload.error ? (
                 <p role='alert' className='mt-0.5 text-[var(--accent-red)]'>
-                  {upload.error}
+                  {uploadErrorText(upload.error)}
                 </p>
               ) : (
                 <div
                   role='progressbar'
-                  aria-label={`Uploading ${upload.name}`}
+                  aria-label={t.files.uploading(upload.name)}
                   aria-valuenow={Math.round(upload.progress * 100)}
                   className='mt-1 h-1 overflow-hidden rounded-full bg-black/10'
                 >
@@ -271,17 +285,17 @@ export const CardFiles = ({ cardId, source, active, onCountChange }: CardFilesPr
       ) : null}
 
       <div className='max-h-[40vh] min-h-[8rem] overflow-y-auto rounded-xl border border-[var(--stroke)] bg-white/60 p-2'>
-        {files === null && !error ? <p className='px-1 py-1 text-sm text-black/40'>Loading files...</p> : null}
-        {files?.length === 0 ? <p className='px-1 py-1 text-sm text-black/40'>No files yet.</p> : null}
+        {files === null && !error ? <p className='px-1 py-1 text-sm text-black/40'>{t.files.loading}</p> : null}
+        {files?.length === 0 ? <p className='px-1 py-1 text-sm text-black/40'>{t.files.empty}</p> : null}
         {files && files.length > 0 ? (
-          <ul aria-label='Files' className='grid grid-cols-2 gap-2 sm:grid-cols-3'>
+          <ul aria-label={t.files.title} className='grid grid-cols-2 gap-2 sm:grid-cols-3'>
             {files.map((file) => (
               <li key={file.id} className='flex flex-col overflow-hidden rounded-lg border border-black/5 bg-white/80'>
                 {isImage(file) ? (
                   <button
                     type='button'
                     onClick={() => setViewingId(file.id)}
-                    aria-label={`View ${file.filename}`}
+                    aria-label={t.files.view(file.filename)}
                     className='h-24 w-full bg-black/5'
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element -- static export, served by the API */}
@@ -297,7 +311,7 @@ export const CardFiles = ({ cardId, source, active, onCountChange }: CardFilesPr
                     href={source.url(cardId, file.id)}
                     target='_blank'
                     rel='noopener noreferrer'
-                    aria-label={`Open ${file.filename}`}
+                    aria-label={t.files.open(file.filename)}
                     className='flex h-24 w-full flex-col items-center justify-center gap-1 bg-black/5 text-[var(--primary-blue)] transition hover:bg-[var(--primary-blue)]/10'
                   >
                     <FileIcon />
@@ -315,16 +329,16 @@ export const CardFiles = ({ cardId, source, active, onCountChange }: CardFilesPr
                   <p className='text-[11px] text-[var(--gray-text)]'>{formatDateTime(file.createdAt)}</p>
                   {confirmingDeleteId === file.id ? (
                     <div className='mt-auto flex items-center gap-1 pt-1 text-[11px] text-[var(--gray-text)]'>
-                      Delete?
+                      {t.files.confirmDelete}
                       <button
                         type='button'
                         onClick={() => void remove(file.id)}
                         className='rounded-full px-2 py-0.5 text-xs font-semibold text-[var(--accent-red)] transition hover:bg-[var(--accent-red)]/10'
                       >
-                        Delete
+                        {t.common.delete}
                       </button>
                       <button type='button' onClick={() => setConfirmingDeleteId(null)} className={smallButtonClass}>
-                        Keep
+                        {t.common.keep}
                       </button>
                     </div>
                   ) : (
@@ -332,19 +346,19 @@ export const CardFiles = ({ cardId, source, active, onCountChange }: CardFilesPr
                       <a
                         href={source.url(cardId, file.id, true)}
                         download={file.filename}
-                        aria-label={`Download ${file.filename}`}
+                        aria-label={t.files.download(file.filename)}
                         className={smallButtonClass}
                       >
-                        Download
+                        {t.common.download}
                       </a>
                       {file.canDelete ? (
                         <button
                           type='button'
                           onClick={() => setConfirmingDeleteId(file.id)}
-                          aria-label={`Delete ${file.filename}`}
+                          aria-label={t.files.delete(file.filename)}
                           className={smallButtonClass}
                         >
-                          Delete
+                          {t.common.delete}
                         </button>
                       ) : null}
                     </div>
@@ -358,7 +372,7 @@ export const CardFiles = ({ cardId, source, active, onCountChange }: CardFilesPr
 
       {error ? (
         <p role='alert' className='text-xs font-semibold text-[var(--accent-red)]'>
-          {error}
+          {t.files.errors[error]}
         </p>
       ) : null}
 
@@ -384,6 +398,7 @@ type ImageViewerProps = {
 // A card's images at full size, over the card dialog: arrows (or the arrow
 // keys) step through them; Esc or a click outside the image closes it.
 const ImageViewer = ({ images, initialId, urlFor, onClose }: ImageViewerProps) => {
+  const t = useTexts()
   const [index, setIndex] = useState(() =>
     Math.max(0, images.findIndex((image) => image.id === initialId)),
   )
@@ -436,12 +451,12 @@ const ImageViewer = ({ images, initialId, urlFor, onClose }: ImageViewerProps) =
         </span>
         <div className='flex shrink-0 items-center gap-2'>
           <a href={urlFor(image.id)} target='_blank' rel='noopener noreferrer' className='rounded-full px-3 py-1 text-xs font-semibold hover:bg-white/15'>
-            Open in new tab
+            {t.files.openInNewTab}
           </a>
           <a href={urlFor(image.id, true)} download={image.filename} className='rounded-full px-3 py-1 text-xs font-semibold hover:bg-white/15'>
-            Download
+            {t.common.download}
           </a>
-          <button type='button' onClick={onClose} aria-label='Close viewer' className={navButtonClass}>
+          <button type='button' onClick={onClose} aria-label={t.files.closeViewer} className={navButtonClass}>
             <svg viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2' strokeLinecap='round' className='h-4 w-4' aria-hidden='true'>
               <path d='M18 6 6 18M6 6l12 12' />
             </svg>
@@ -456,7 +471,7 @@ const ImageViewer = ({ images, initialId, urlFor, onClose }: ImageViewerProps) =
               event.stopPropagation()
               step(-1)
             }}
-            aria-label='Previous image'
+            aria-label={t.files.previousImage}
             className={navButtonClass}
           >
             <svg viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2' strokeLinecap='round' className='h-5 w-5' aria-hidden='true'>
@@ -478,7 +493,7 @@ const ImageViewer = ({ images, initialId, urlFor, onClose }: ImageViewerProps) =
               event.stopPropagation()
               step(1)
             }}
-            aria-label='Next image'
+            aria-label={t.files.nextImage}
             className={navButtonClass}
           >
             <svg viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2' strokeLinecap='round' className='h-5 w-5' aria-hidden='true'>

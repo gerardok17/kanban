@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useRef, useState } from 'react'
 import { Counter } from '@/components/Counter'
+import { useTexts } from '@/i18n'
 import type { BoardSummary } from '@/lib/api'
 
 // Mirrors BOARD_TITLE_MAX_LENGTH in the API. Older, longer titles keep working.
@@ -20,6 +21,7 @@ export const BoardSelector = ({
   onSelect,
   onCreate,
 }: BoardSelectorProps) => {
+  const t = useTexts()
   const [open, setOpen] = useState(false)
   const [creating, setCreating] = useState(false)
   const [newTitle, setNewTitle] = useState('')
@@ -62,7 +64,7 @@ export const BoardSelector = ({
         className='flex w-full items-center justify-between gap-3 rounded-xl border border-[var(--stroke)] bg-white px-3 py-2 text-sm font-semibold text-[var(--navy-dark)] shadow-[var(--shadow)] sm:w-auto sm:max-w-64 sm:min-w-[180px] sm:px-4 transition hover:border-[var(--primary-blue)]'
       >
         <span className='truncate' title={active?.title}>
-          {active?.title ?? 'Select board'}
+          {active?.title ?? t.boards.select}
         </span>
         <span className='text-[var(--gray-text)]'>▾</span>
       </button>
@@ -89,13 +91,13 @@ export const BoardSelector = ({
                     {board.isOwner ? null : (
                       <span
                         className='rounded-full bg-[var(--surface)] px-2 py-0.5 text-xs font-semibold text-[var(--gray-text)]'
-                        title={`Shared by ${
+                        title={t.boards.sharedBy(
                           board.ownerNickname
                             ? `${board.ownerNickname} (${board.ownerEmail})`
-                            : board.ownerEmail
-                        }`}
+                            : board.ownerEmail,
+                        )}
                       >
-                        Shared
+                        {t.boards.shared}
                       </span>
                     )}
                     {board.id === activeBoardId ? <span>✓</span> : null}
@@ -113,7 +115,7 @@ export const BoardSelector = ({
                   value={newTitle}
                   onChange={(event) => setNewTitle(event.target.value)}
                   maxLength={BOARD_TITLE_MAX_LENGTH}
-                  placeholder='Board name'
+                  placeholder={t.boards.name}
                   className='w-full rounded-lg border border-[var(--stroke)] px-2 py-1.5 text-sm text-[var(--navy-dark)] outline-none focus:border-[var(--primary-blue)]'
                 />
                 <Counter
@@ -124,7 +126,7 @@ export const BoardSelector = ({
                   type='submit'
                   className='rounded-lg bg-[var(--primary-blue)] px-3 py-1.5 text-sm font-semibold text-white transition hover:brightness-110'
                 >
-                  Add
+                  {t.common.add}
                 </button>
               </form>
             ) : (
@@ -133,7 +135,7 @@ export const BoardSelector = ({
                 onClick={() => setCreating(true)}
                 className='w-full rounded-lg px-3 py-2 text-left text-sm font-semibold text-[var(--primary-blue)] transition hover:bg-[var(--surface)]'
               >
-                + New board
+                {t.boards.create}
               </button>
             )}
           </div>

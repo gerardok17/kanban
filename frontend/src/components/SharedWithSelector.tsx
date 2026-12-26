@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useRef, useState } from 'react'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { useTexts, type Texts } from '@/i18n'
 import {
   listBoardMembers,
   shareBoard,
@@ -17,22 +18,26 @@ type SharedWithSelectorProps = {
   isOwner: boolean
 }
 
+// What failed, or the server's own explanation.
+type SharingError = keyof Texts['sharing']['errors'] | { detail: string }
+
 // Who a board is shared with, next to the board selector.
 export const SharedWithSelector = ({ boardId, isOwner }: SharedWithSelectorProps) => {
+  const t = useTexts()
   const [open, setOpen] = useState(false)
   const [members, setMembers] = useState<BoardMember[]>([])
   const [sharing, setSharing] = useState(false)
   const [email, setEmail] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [notice, setNotice] = useState('')
-  const [error, setError] = useState('')
+  const [error, setError] = useState<SharingError | null>(null)
   const [memberToRemove, setMemberToRemove] = useState<BoardMember | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     listBoardMembers(boardId)
       .then(setMembers)
-      .catch(() => setError('Unable to load who this board is shared with.'))
+      .catch(() => setError('load'))
   }, [boardId])
 
   useEffect(() => {
@@ -60,14 +65,15 @@ export const SharedWithSelector = ({ boardId, isOwner }: SharedWithSelectorProps
     }
     setSubmitting(true)
     setNotice('')
-    setError('')
+    setError(null)
     try {
       setMembers(await shareBoard(boardId, target))
-      setNotice(`Board shared with ${target}.`)
+      setNotice(t.sharing.shared(target))
       setEmail('')
       setSharing(false)
     } catch (requestError) {
-      setError((requestError as ApiError).detail ?? 'Unable to share this board.')
+      const { detail } = requestError as ApiError
+      setError(detail ? { detail } : 'share')
     } finally {
       setSubmitting(false)
     }
@@ -78,11 +84,11 @@ export const SharedWithSelector = ({ boardId, isOwner }: SharedWithSelectorProps
       return
     }
     setNotice('')
-    setError('')
+    setError(null)
     try {
       setMembers(await unshareBoard(boardId, memberToRemove.id))
     } catch {
-      setError('Unable to stop sharing with that user.')
+      setError('stop')
     } finally {
       setMemberToRemove(null)
     }
@@ -113,7 +119,7 @@ export const SharedWithSelector = ({ boardId, isOwner }: SharedWithSelectorProps
           <path d='M22 21v-2a4 4 0 0 0-3-3.87' />
           <path d='M16 3.13a4 4 0 0 1 0 7.75' />
         </svg>
-        <span className='sr-only sm:not-sr-only'>Shared with</span>
+        <span className='sr-only sm:not-sr-only'>{t.sharing.title}</span>
         {sharedCount > 0 ? (
           <span className='rounded-full bg-[var(--primary-blue)] px-2 text-xs text-white'>
             {sharedCount}
@@ -139,13 +145,13 @@ export const SharedWithSelector = ({ boardId, isOwner }: SharedWithSelectorProps
                 </span>
                 {member.isOwner ? (
                   <span className='rounded-full bg-[var(--surface)] px-2 py-0.5 text-xs font-semibold text-[var(--gray-text)]'>
-                    Owner
+                    {t.sharing.owner}
                   </span>
                 ) : isOwner ? (
                   <button
                     type='button'
                     onClick={() => setMemberToRemove(member)}
-                    aria-label={`Stop sharing with ${member.email}`}
+                    aria-label={t.sharing.stop(member.email)}
                     className='rounded-full p-1.5 text-black/50 transition hover:text-[var(--accent-red)]'
                   >
                     <svg
@@ -175,7 +181,7 @@ export const SharedWithSelector = ({ boardId, isOwner }: SharedWithSelectorProps
           ) : null}
           {error ? (
             <p role='alert' className='px-4 pb-2 text-xs font-semibold text-[var(--accent-red)]'>
-              {error}
+              {typeof error === 'string' ? t.sharing.errors[error] : error.detail}
             </p>
           ) : null}
 
@@ -189,7 +195,7 @@ export const SharedWithSelector = ({ boardId, isOwner }: SharedWithSelectorProps
                     value={email}
                     onChange={(event) => setEmail(event.target.value)}
                     placeholder='name@example.com'
-                    aria-label='Email to share with'
+                    aria-label={t.sharing.email}
                     className='w-full rounded-lg border border-[var(--stroke)] px-2 py-1.5 text-sm text-[var(--navy-dark)] outline-none focus:border-[var(--primary-blue)]'
                   />
                   <button
@@ -197,7 +203,7 @@ export const SharedWithSelector = ({ boardId, isOwner }: SharedWithSelectorProps
                     disabled={submitting}
                     className='rounded-lg bg-[var(--primary-blue)] px-3 py-1.5 text-sm font-semibold text-white transition hover:brightness-110 disabled:opacity-60'
                   >
-                    Share
+                    {t.sharing.share}
                   </button>
                 </form>
               ) : (
@@ -206,11 +212,11 @@ export const SharedWithSelector = ({ boardId, isOwner }: SharedWithSelectorProps
                   onClick={() => {
                     setSharing(true)
                     setNotice('')
-                    setError('')
+                    setError(null)
                   }}
                   className='w-full rounded-lg px-3 py-2 text-left text-sm font-semibold text-[var(--primary-blue)] transition hover:bg-[var(--surface)]'
                 >
-                  + Share with email
+                  {t.sharing.shareWithEmail}
                 </button>
               )}
             </div>
@@ -220,12 +226,12 @@ export const SharedWithSelector = ({ boardId, isOwner }: SharedWithSelectorProps
 
       <ConfirmDialog
         open={memberToRemove !== null}
-        title='Stop sharing'
+        title={t.sharing.stopTitle}
         message={
-          memberToRemove ? `"${memberToRemove.email}" will lose access to this board.` : ''
+          memberToRemove ? t.sharing.stopMessage(memberToRemove.email) : ''
         }
-        confirmLabel='Remove'
-        cancelLabel='Cancel'
+        confirmLabel={t.sharing.remove}
+        cancelLabel={t.common.cancel}
         onConfirm={() => void confirmRemove()}
         onCancel={() => setMemberToRemove(null)}
       />

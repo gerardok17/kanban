@@ -7,8 +7,8 @@ type ConfirmDialogProps = {
   open: boolean
   title: string
   message?: string
-  confirmLabel?: string
-  cancelLabel?: string
+  confirmLabel: string
+  cancelLabel: string
   // Confirm button color: 'danger' (red, e.g. delete) or 'positive' (green,
   // e.g. complete). Defaults to danger.
   confirmTone?: 'danger' | 'positive'
@@ -20,8 +20,8 @@ export const ConfirmDialog = ({
   open,
   title,
   message,
-  confirmLabel = 'Delete',
-  cancelLabel = 'Cancel',
+  confirmLabel,
+  cancelLabel,
   confirmTone = 'danger',
   onConfirm,
   onCancel,

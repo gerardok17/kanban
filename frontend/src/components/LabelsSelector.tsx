@@ -4,6 +4,7 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { LabelChip } from '@/components/LabelChip'
+import { useTexts, type Texts } from '@/i18n'
 import {
   createLabel,
   deleteLabel,
@@ -29,21 +30,18 @@ type LabelsSelectorProps = {
 // The label being added (no id yet) or edited.
 type LabelDraft = { id: string | null; name: string; color: LabelColor }
 
-const deleteMessage = (label: Label) =>
-  label.cardCount > 0
-    ? `"${label.name}" will be removed from ${label.cardCount} ${
-        label.cardCount === 1 ? 'card' : 'cards'
-      } and deleted.`
-    : `"${label.name}" will be deleted.`
+// What failed, or the server's own explanation.
+type LabelsError = keyof Texts['labels']['errors'] | { detail: string }
 
 // The board's labels, left of "Shared with". Everyone who can open the board
 // manages them. Each color is used once, so a board has up to eight labels.
 export const LabelsSelector = ({ boardId, onChange }: LabelsSelectorProps) => {
+  const t = useTexts()
   const [open, setOpen] = useState(false)
   const [labels, setLabels] = useState<Label[]>([])
   const [draft, setDraft] = useState<LabelDraft | null>(null)
   const [submitting, setSubmitting] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<LabelsError | null>(null)
   const [labelToDelete, setLabelToDelete] = useState<Label | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
 
@@ -51,7 +49,7 @@ export const LabelsSelector = ({ boardId, onChange }: LabelsSelectorProps) => {
     () =>
       listLabels(boardId)
         .then(setLabels)
-        .catch(() => setError('Unable to load the labels.')),
+        .catch(() => setError('load')),
     [boardId],
   )
 
@@ -89,7 +87,7 @@ export const LabelsSelector = ({ boardId, onChange }: LabelsSelectorProps) => {
     )
 
   const startDraft = (next: LabelDraft) => {
-    setError('')
+    setError(null)
     setDraft(next)
   }
 
@@ -100,7 +98,7 @@ export const LabelsSelector = ({ boardId, onChange }: LabelsSelectorProps) => {
       return
     }
     setSubmitting(true)
-    setError('')
+    setError(null)
     try {
       setLabels(
         draft.id
@@ -110,7 +108,8 @@ export const LabelsSelector = ({ boardId, onChange }: LabelsSelectorProps) => {
       setDraft(null)
       onChange?.()
     } catch (requestError) {
-      setError((requestError as ApiError).detail ?? 'Unable to save the label.')
+      const { detail } = requestError as ApiError
+      setError(detail ? { detail } : 'save')
     } finally {
       setSubmitting(false)
     }
@@ -120,12 +119,12 @@ export const LabelsSelector = ({ boardId, onChange }: LabelsSelectorProps) => {
     if (!labelToDelete) {
       return
     }
-    setError('')
+    setError(null)
     try {
       setLabels(await deleteLabel(boardId, labelToDelete.id))
       onChange?.()
     } catch {
-      setError('Unable to delete the label.')
+      setError('delete')
     } finally {
       setLabelToDelete(null)
     }
@@ -139,21 +138,21 @@ export const LabelsSelector = ({ boardId, onChange }: LabelsSelectorProps) => {
           value={current.name}
           onChange={(event) => setDraft({ ...current, name: event.target.value })}
           maxLength={LABEL_NAME_MAX_LENGTH}
-          placeholder='Label name'
-          aria-label='Label name'
+          placeholder={t.labels.name}
+          aria-label={t.labels.name}
           className='w-full rounded-lg border border-[var(--stroke)] px-2 py-1.5 text-sm text-[var(--navy-dark)] outline-none focus:border-[var(--primary-blue)]'
         />
         <span className='text-xs tabular-nums text-black/40'>
           {current.name.length}/{LABEL_NAME_MAX_LENGTH}
         </span>
       </div>
-      <div role='group' aria-label='Label color' className='flex flex-wrap gap-2 py-1'>
+      <div role='group' aria-label={t.labels.color} className='flex flex-wrap gap-2 py-1'>
         {freeColors(current.id).map((color) => (
           <button
             key={color}
             type='button'
             onClick={() => setDraft({ ...current, color })}
-            aria-label={color}
+            aria-label={t.labels.colors[color]}
             aria-pressed={current.color === color}
             className={clsx(
               'h-6 w-6 rounded-md transition',
@@ -169,14 +168,14 @@ export const LabelsSelector = ({ boardId, onChange }: LabelsSelectorProps) => {
           onClick={() => setDraft(null)}
           className='rounded-lg px-3 py-1.5 text-sm font-semibold text-[var(--gray-text)] transition hover:text-[var(--navy-dark)]'
         >
-          Cancel
+          {t.common.cancel}
         </button>
         <button
           type='submit'
           disabled={submitting || !current.name.trim()}
           className='rounded-lg bg-[var(--primary-blue)] px-3 py-1.5 text-sm font-semibold text-white transition hover:brightness-110 disabled:opacity-60'
         >
-          {current.id ? 'Save' : 'Add'}
+          {current.id ? t.common.save : t.common.add}
         </button>
       </div>
     </form>
@@ -205,7 +204,7 @@ export const LabelsSelector = ({ boardId, onChange }: LabelsSelectorProps) => {
           <path d='M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8Z' />
           <path d='M7 7h.01' />
         </svg>
-        <span className='sr-only sm:not-sr-only'>Labels</span>
+        <span className='sr-only sm:not-sr-only'>{t.labels.title}</span>
         {labels.length > 0 ? (
           <span className='rounded-full bg-[var(--primary-blue)] px-2 text-xs text-white'>
             {labels.length}
@@ -231,7 +230,7 @@ export const LabelsSelector = ({ boardId, onChange }: LabelsSelectorProps) => {
                           onClick={() =>
                             startDraft({ id: label.id, name: label.name, color: label.color })
                           }
-                          aria-label={`Edit label ${label.name}`}
+                          aria-label={t.labels.edit(label.name)}
                           className='rounded-full p-1.5 text-black/50 transition hover:text-[var(--primary-blue)]'
                         >
                           <svg
@@ -251,7 +250,7 @@ export const LabelsSelector = ({ boardId, onChange }: LabelsSelectorProps) => {
                         <button
                           type='button'
                           onClick={() => setLabelToDelete(label)}
-                          aria-label={`Delete label ${label.name}`}
+                          aria-label={t.labels.delete(label.name)}
                           className='rounded-full p-1.5 text-black/50 transition hover:text-[var(--accent-red)]'
                         >
                           <svg
@@ -276,12 +275,12 @@ export const LabelsSelector = ({ boardId, onChange }: LabelsSelectorProps) => {
               ))}
             </ul>
           ) : (
-            <p className='px-4 py-3 text-sm text-[var(--gray-text)]'>No labels yet.</p>
+            <p className='px-4 py-3 text-sm text-[var(--gray-text)]'>{t.labels.empty}</p>
           )}
 
           {error ? (
             <p role='alert' className='px-4 pb-2 text-xs font-semibold text-[var(--accent-red)]'>
-              {error}
+              {typeof error === 'string' ? t.labels.errors[error] : error.detail}
             </p>
           ) : null}
 
@@ -294,10 +293,10 @@ export const LabelsSelector = ({ boardId, onChange }: LabelsSelectorProps) => {
                 onClick={() => startDraft({ id: null, name: '', color: freeColors(null)[0] })}
                 className='w-full rounded-lg px-3 py-2 text-left text-sm font-semibold text-[var(--primary-blue)] transition hover:bg-[var(--surface)]'
               >
-                + New label
+                {t.labels.create}
               </button>
             ) : (
-              <p className='px-3 py-2 text-xs text-[var(--gray-text)]'>All 8 colors are in use.</p>
+              <p className='px-3 py-2 text-xs text-[var(--gray-text)]'>{t.labels.allUsed}</p>
             )}
           </div>
         </div>
@@ -305,10 +304,14 @@ export const LabelsSelector = ({ boardId, onChange }: LabelsSelectorProps) => {
 
       <ConfirmDialog
         open={labelToDelete !== null}
-        title='Delete label'
-        message={labelToDelete ? deleteMessage(labelToDelete) : ''}
-        confirmLabel='Delete'
-        cancelLabel='Cancel'
+        title={t.labels.deleteTitle}
+        message={
+          labelToDelete
+            ? t.labels.deleteMessage(labelToDelete.name, labelToDelete.cardCount)
+            : ''
+        }
+        confirmLabel={t.common.delete}
+        cancelLabel={t.common.cancel}
         onConfirm={() => void confirmDelete()}
         onCancel={() => setLabelToDelete(null)}
       />

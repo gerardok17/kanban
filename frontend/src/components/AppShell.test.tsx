@@ -21,35 +21,44 @@ vi.mock('@/components/ProfileView', () => ({
     onSaved,
   }: {
     onOpenBoard: (boardId: string) => void
-    onSaved: (profile: { nickname: string }) => void
+    onSaved: (profile: { nickname: string; language: string }) => void
   }) => (
     <div>
       <p>Profile page</p>
       <button type='button' onClick={() => onOpenBoard('board-7')}>
         Open board 7
       </button>
-      <button type='button' onClick={() => onSaved({ nickname: 'Ryder' })}>
-        Save nickname
+      <button type='button' onClick={() => onSaved({ nickname: 'Ryder', language: 'en' })}>
+        Save in English
+      </button>
+      <button type='button' onClick={() => onSaved({ nickname: 'Ryder', language: 'es' })}>
+        Save in Spanish
       </button>
     </div>
   ),
 }))
 
-const signInAs = (role: 'admin' | 'user', extra: { nickname?: string; pictureUrl?: string } = {}) =>
+const signInAs = (
+  role: 'admin' | 'user',
+  extra: { nickname?: string; pictureUrl?: string; language?: 'en' | 'es' } = {},
+) =>
   vi.mocked(getSession).mockResolvedValue({
     username: `${role}@example.com`,
     email: `${role}@example.com`,
     nickname: extra.nickname ?? null,
     pictureUrl: extra.pictureUrl ?? null,
     role,
-    language: 'en',
+    language: extra.language ?? 'en',
   })
 
 const openAccountMenu = async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Account menu' }))
 }
 
-beforeEach(() => window.history.replaceState(null, '', '/'))
+beforeEach(() => {
+  window.history.replaceState(null, '', '/')
+  window.localStorage.clear()
+})
 
 describe('AppShell user administration', () => {
   it('offers Users to admins', async () => {
@@ -113,7 +122,7 @@ describe('AppShell profile', () => {
     await screen.findByRole('menuitem', { name: 'Log out (Pathfinder)' })
 
     await userEvent.click(screen.getByRole('menuitem', { name: 'Profile' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Save nickname' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save in English' }))
     await openAccountMenu()
     expect(screen.getByRole('menuitem', { name: 'Log out (Ryder)' })).toBeInTheDocument()
   })
@@ -189,5 +198,33 @@ describe('AppShell page URLs', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Boards' }))
     expect(window.location.search).toBe('')
+  })
+})
+
+describe('AppShell language', () => {
+  it("uses the signed-in user's language, and starts in it the next time", async () => {
+    signInAs('user', { language: 'es' })
+    const { unmount } = render(<AppShell remote onLogout={vi.fn()} />)
+    expect(await screen.findByRole('button', { name: 'Tableros' })).toBeInTheDocument()
+    expect(document.documentElement.lang).toBe('es')
+    await userEvent.click(screen.getByRole('button', { name: 'Menú de la cuenta' }))
+    expect(screen.getByRole('menuitem', { name: 'Cerrar sesión (user)' })).toBeInTheDocument()
+    unmount()
+
+    // Before the session answers, the last language is already there.
+    vi.mocked(getSession).mockReturnValue(new Promise(() => {}))
+    render(<AppShell remote />)
+    expect(screen.getByRole('button', { name: 'Tableros' })).toBeInTheDocument()
+  })
+
+  it('changes at once when you save another language', async () => {
+    signInAs('user')
+    render(<AppShell remote />)
+    await openAccountMenu()
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Profile' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Save in Spanish' }))
+
+    expect(screen.getByRole('button', { name: 'Tableros' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Boards' })).not.toBeInTheDocument()
   })
 })

@@ -6,6 +6,7 @@ import { BoardSelector } from '@/components/BoardSelector'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { LabelsSelector } from '@/components/LabelsSelector'
 import { SharedWithSelector } from '@/components/SharedWithSelector'
+import { useTexts, type Texts } from '@/i18n'
 import {
   createBoard,
   deleteBoard,
@@ -23,11 +24,13 @@ type BoardsViewProps = {
 }
 
 export const BoardsView = ({ onLogout, remote = false, initialBoardId = null }: BoardsViewProps) => {
+  const t = useTexts()
   const [boards, setBoards] = useState<BoardSummary[]>([])
   const [activeBoardId, setActiveBoardId] = useState<string | null>(null)
   const [cardCount, setCardCount] = useState<number | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const [error, setError] = useState('')
+  // What failed, not its text: the message follows the user's language.
+  const [error, setError] = useState<keyof Texts['boards']['errors'] | null>(null)
   // Bumped when the header's Labels selector changes a label, so the board
   // reloads its cards' chips.
   const [labelsVersion, setLabelsVersion] = useState(0)
@@ -60,7 +63,7 @@ export const BoardsView = ({ onLogout, remote = false, initialBoardId = null }: 
       })
       .catch((requestError: { status?: number }) => {
         if (!handleUnauthorized(requestError)) {
-          setError('Unable to load boards.')
+          setError('load')
         }
       })
   }, [remote, handleUnauthorized, initialBoardId])
@@ -103,7 +106,7 @@ export const BoardsView = ({ onLogout, remote = false, initialBoardId = null }: 
       setCardCount(null)
     } catch (requestError) {
       if (!handleUnauthorized(requestError as { status?: number })) {
-        setError('Unable to create the board.')
+        setError('create')
       }
     }
   }
@@ -119,7 +122,7 @@ export const BoardsView = ({ onLogout, remote = false, initialBoardId = null }: 
       setCardCount(null)
     } catch (requestError) {
       if (!handleUnauthorized(requestError as { status?: number })) {
-        setError('Unable to delete the board.')
+        setError('delete')
       }
     } finally {
       setConfirmDelete(false)
@@ -179,7 +182,7 @@ export const BoardsView = ({ onLogout, remote = false, initialBoardId = null }: 
               <path d='M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2' />
               <path d='M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6' />
             </svg>
-            <span className='sr-only sm:not-sr-only'>Delete Board</span>
+            <span className='sr-only sm:not-sr-only'>{t.boards.delete}</span>
           </button>
         ) : null}
       </div>
@@ -189,7 +192,7 @@ export const BoardsView = ({ onLogout, remote = false, initialBoardId = null }: 
           role='alert'
           className='mx-auto max-w-[1500px] px-6 pt-3 text-sm font-semibold text-[var(--accent-red)]'
         >
-          {error}
+          {t.boards.errors[error]}
         </p>
       ) : null}
 
@@ -206,10 +209,10 @@ export const BoardsView = ({ onLogout, remote = false, initialBoardId = null }: 
 
       <ConfirmDialog
         open={confirmDelete}
-        title='Delete board'
-        message={`"${activeBoard?.title ?? 'This board'}" will be permanently deleted for everyone it is shared with, along with its completed cards.`}
-        confirmLabel='Delete'
-        cancelLabel='Cancel'
+        title={t.boards.deleteTitle}
+        message={t.boards.deleteMessage(activeBoard?.title ?? '')}
+        confirmLabel={t.common.delete}
+        cancelLabel={t.common.cancel}
         onConfirm={handleConfirmDelete}
         onCancel={() => setConfirmDelete(false)}
       />

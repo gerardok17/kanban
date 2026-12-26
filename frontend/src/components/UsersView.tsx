@@ -23,14 +23,15 @@ type UsersViewProps = {
   remote?: boolean
   // The signed-in admin, who cannot remove their own admin role.
   currentEmail?: string
-  // After an admin edits their own nickname, so the header shows it.
-  onOwnNicknameChange?: (nickname: string | null) => void
+  // After an admin edits their own user, so the app shows the new nickname and
+  // language.
+  onOwnChange?: (user: User) => void
 }
 
 export const UsersView = ({
   remote = false,
   currentEmail,
-  onOwnNicknameChange,
+  onOwnChange,
 }: UsersViewProps) => {
   const [users, setUsers] = useState<User[]>([])
   const [loading, setLoading] = useState(remote)
@@ -93,8 +94,9 @@ export const UsersView = ({
     const next = await updateUser(user.id, changes)
     setUsers(next)
     setError('')
-    if (isSelf(user) && changes.nickname !== undefined) {
-      onOwnNicknameChange?.(changes.nickname || null)
+    const own = next.find(isSelf)
+    if (own && own.id === user.id) {
+      onOwnChange?.(own)
     }
   }
 

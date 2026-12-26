@@ -7,6 +7,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { LabelChips } from '@/components/LabelChip'
 import { MarkdownContent } from '@/components/MarkdownContent'
 import { TargetDateBadge } from '@/components/TargetDateBadge'
+import { useTexts } from '@/i18n'
 import type { Label } from '@/lib/labels'
 
 type KanbanCardProps = {
@@ -39,6 +40,7 @@ export const KanbanCard = ({
   canComplete = false,
   onComplete,
 }: KanbanCardProps) => {
+  const t = useTexts()
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [completeOpen, setCompleteOpen] = useState(false)
   const {
@@ -88,7 +90,7 @@ export const KanbanCard = ({
               onPointerDown={(event) => event.stopPropagation()}
               onClick={() => setCompleteOpen(true)}
               className='inline-flex items-center gap-1 rounded-full border border-black/10 px-2.5 py-1.5 text-xs font-semibold text-[var(--accent-green)] transition hover:border-[var(--accent-green)] hover:bg-[var(--accent-green)]/10'
-              aria-label={`Complete ${card.title}`}
+              aria-label={t.card.completeCard(card.title)}
             >
               <svg
                 viewBox='0 0 24 24'
@@ -102,7 +104,7 @@ export const KanbanCard = ({
               >
                 <path d='M20 6 9 17l-5-5' />
               </svg>
-              Complete
+              {t.card.complete}
             </button>
           ) : null}
           {showTargetDate && card.targetDate ? <TargetDateBadge targetDate={card.targetDate} /> : null}
@@ -114,7 +116,7 @@ export const KanbanCard = ({
             onPointerDown={(event) => event.stopPropagation()}
             onClick={() => onViewFiles(card.id)}
             className='inline-flex items-center gap-1 rounded-full border border-black/10 px-2 py-1 text-xs font-semibold tabular-nums text-black/50 transition hover:border-[var(--primary-blue)] hover:text-[var(--primary-blue)]'
-            aria-label={`Files on ${card.title}: ${card.attachmentCount}`}
+            aria-label={t.card.filesOn(card.title, card.attachmentCount)}
           >
             <svg
               viewBox='0 0 24 24'
@@ -137,7 +139,7 @@ export const KanbanCard = ({
             onPointerDown={(event) => event.stopPropagation()}
             onClick={() => onViewMessages(card.id)}
             className='inline-flex items-center gap-1 rounded-full border border-black/10 px-2 py-1 text-xs font-semibold tabular-nums text-black/50 transition hover:border-[var(--primary-blue)] hover:text-[var(--primary-blue)]'
-            aria-label={`Messages on ${card.title}: ${card.messageCount}`}
+            aria-label={t.card.messagesOn(card.title, card.messageCount)}
           >
             <svg
               viewBox='0 0 24 24'
@@ -159,7 +161,7 @@ export const KanbanCard = ({
           onPointerDown={(event) => event.stopPropagation()}
           onClick={() => onView(card.id)}
           className='rounded-full border border-black/10 p-1.5 text-black/50 transition hover:border-[var(--primary-blue)] hover:text-[var(--primary-blue)]'
-          aria-label={`View ${card.title}`}
+          aria-label={t.card.view(card.title)}
         >
           <svg
             viewBox='0 0 24 24'
@@ -180,7 +182,7 @@ export const KanbanCard = ({
           onPointerDown={(event) => event.stopPropagation()}
           onClick={() => onEdit(card.id)}
           className='rounded-full border border-black/10 p-1.5 text-black/50 transition hover:border-[var(--primary-blue)] hover:text-[var(--primary-blue)]'
-          aria-label={`Edit ${card.title}`}
+          aria-label={t.card.edit(card.title)}
         >
           <svg
             viewBox='0 0 24 24'
@@ -201,7 +203,7 @@ export const KanbanCard = ({
           onPointerDown={(event) => event.stopPropagation()}
           onClick={() => setConfirmOpen(true)}
           className='rounded-full border border-black/10 p-1.5 text-black/50 transition hover:border-[var(--accent-red)] hover:text-[var(--accent-red)]'
-          aria-label={`Delete ${card.title}`}
+          aria-label={t.card.delete(card.title)}
         >
           <svg
             viewBox='0 0 24 24'
@@ -224,10 +226,10 @@ export const KanbanCard = ({
       </div>
       <ConfirmDialog
         open={confirmOpen}
-        title='Delete card'
-        message={`"${card.title}" will be permanently removed.`}
-        confirmLabel='Delete'
-        cancelLabel='Cancel'
+        title={t.card.deleteTitle}
+        message={t.card.deleteMessage(card.title)}
+        confirmLabel={t.common.delete}
+        cancelLabel={t.common.cancel}
         onConfirm={() => {
           onDelete(card.id)
           setConfirmOpen(false)
@@ -236,10 +238,10 @@ export const KanbanCard = ({
       />
       <ConfirmDialog
         open={completeOpen}
-        title='Complete card'
-        message={`"${card.title}" will be archived and removed from the board.`}
-        confirmLabel='Complete'
-        cancelLabel='Cancel'
+        title={t.card.completeTitle}
+        message={t.card.completeMessage(card.title)}
+        confirmLabel={t.card.complete}
+        cancelLabel={t.common.cancel}
         confirmTone='positive'
         onConfirm={() => {
           onComplete?.(card.id)

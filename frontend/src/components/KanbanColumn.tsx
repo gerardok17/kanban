@@ -1,6 +1,7 @@
 import clsx from "clsx";
 import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { columnName, useTexts } from "@/i18n";
 import type { Card, Column } from "@/lib/kanban";
 import { labelsOf, type Label } from "@/lib/labels";
 import { KanbanCard } from "@/components/KanbanCard";
@@ -38,6 +39,7 @@ export const KanbanColumn = ({
   canComplete = false,
   onCompleteCard,
 }: KanbanColumnProps) => {
+  const t = useTexts();
   const { setNodeRef, isOver } = useDroppable({ id: column.id });
 
   return (
@@ -53,11 +55,11 @@ export const KanbanColumn = ({
           <div className="flex items-center gap-3">
             <div className="h-2 w-10 rounded-full bg-[var(--accent-yellow)]" />
             <span className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--gray-text)]">
-              {cards.length} cards
+              {t.board.cardCount(cards.length)}
             </span>
           </div>
           <h2 className="mt-3 font-display text-lg font-semibold text-[var(--navy-dark)]">
-            {column.title}
+            {columnName(t, column)}
           </h2>
         </div>
       </div>
@@ -84,7 +86,7 @@ export const KanbanColumn = ({
         </SortableContext>
         {cards.length === 0 && (
           <div className="flex flex-1 items-center justify-center rounded-xl border border-dashed border-[var(--stroke)] px-3 py-6 text-center text-xs font-semibold uppercase tracking-[0.2em] text-[var(--gray-text)]">
-            Drop a card here
+            {t.board.dropHere}
           </div>
         )}
       </div>
@@ -93,7 +95,7 @@ export const KanbanColumn = ({
         onClick={() => onAddCard(column.id)}
         className="mt-4 w-full rounded-full border border-dashed border-[var(--stroke)] px-3 py-2 text-xs font-semibold uppercase tracking-wide text-[var(--primary-blue)] transition hover:border-[var(--primary-blue)]"
       >
-        Add a card
+        {t.board.addCard}
       </button>
     </section>
   );

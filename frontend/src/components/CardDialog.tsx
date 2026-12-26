@@ -12,6 +12,7 @@ import { MarkdownContent } from '@/components/MarkdownContent'
 import { PersonName } from '@/components/PersonName'
 import { RichTextEditor } from '@/components/RichTextEditor'
 import { TargetDateBadge } from '@/components/TargetDateBadge'
+import { columnName, useTexts } from '@/i18n'
 import { CARD_DETAILS_MAX_LENGTH, CARD_TITLE_MAX_LENGTH } from '@/lib/cardEditor'
 import { formatDateTime } from '@/lib/dates'
 import { isDoneColumn, type Card, type Column } from '@/lib/kanban'
@@ -54,12 +55,14 @@ type CardDialogProps = {
 // without its domain (the full one on hover), in local time. Nothing for a card
 // not created yet.
 const CreatedLine = ({ card }: { card?: Card }) => {
+  const t = useTexts()
   if (!card?.createdAt) {
     return null
   }
   return (
     <p className='text-xs text-[var(--gray-text)]'>
-      Created by <PersonName email={card.createdBy} nickname={card.createdByNickname} />{' '}
+      {t.cardDialog.createdBy}{' '}
+      <PersonName email={card.createdBy} nickname={card.createdByNickname} />{' '}
       @ {formatDateTime(card.createdAt)}.
     </p>
   )
@@ -81,6 +84,7 @@ export const CardDialog = ({
   attachments,
   onAttachmentCountChange,
 }: CardDialogProps) => {
+  const t = useTexts()
   const [mode, setMode] = useState<CardDialogMode>(initialMode)
   const [tab, setTab] = useState<CardDialogTab>(initialTab)
   // The thread loads on the first visit to its tab, then stays mounted (hidden
@@ -223,7 +227,11 @@ export const CardDialog = ({
     return null
   }
 
-  const heading = mode === 'create' ? 'New card' : mode === 'edit' ? 'Edit card' : 'Card details'
+  const heading = {
+    create: t.cardDialog.newCard,
+    edit: t.cardDialog.editCard,
+    view: t.cardDialog.viewCard,
+  }[mode]
 
   // Details | Messages | Files, for a card that exists (view and edit, not create).
   const tabs: CardDialogTab[] = [
@@ -232,13 +240,13 @@ export const CardDialog = ({
     ...(attachments ? (['files'] as const) : []),
   ]
   const tabLabels: Record<CardDialogTab, string> = {
-    details: 'Details',
-    messages: `Messages (${messageCount})`,
-    files: `Files (${attachmentCount})`,
+    details: t.cardDialog.details,
+    messages: t.cardDialog.messages(messageCount),
+    files: t.cardDialog.files(attachmentCount),
   }
   const tabBar =
     card && tabs.length > 1 ? (
-      <div role='tablist' aria-label='Card sections' className='flex gap-1 border-b border-black/10'>
+      <div role='tablist' aria-label={t.cardDialog.sections} className='flex gap-1 border-b border-black/10'>
         {tabs.map((name) => (
           <button
             key={name}
@@ -247,7 +255,7 @@ export const CardDialog = ({
             aria-selected={tab === name}
             onClick={() => openTab(name)}
             className={clsx(
-              '-mb-px border-b-2 px-3 py-2 text-xs font-semibold uppercase tracking-wide transition',
+              '-mb-px border-b-2 px-2 py-2 text-xs font-semibold tracking-wide whitespace-nowrap uppercase transition sm:px-3',
               tab === name
                 ? 'border-[var(--primary-blue)] text-[var(--primary-blue)]'
                 : 'border-transparent text-[var(--gray-text)] hover:text-[var(--navy-dark)]',
@@ -303,7 +311,7 @@ export const CardDialog = ({
           <button
             type='button'
             onClick={requestClose}
-            aria-label='Close dialog'
+            aria-label={t.common.closeDialog}
             className='rounded-full p-1.5 text-black/50 transition hover:bg-black/5 hover:text-black'
           >
             <svg viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2' strokeLinecap='round' className='h-4 w-4' aria-hidden='true'>
@@ -318,8 +326,8 @@ export const CardDialog = ({
               <input
                 value={title}
                 onChange={(event) => setTitle(event.target.value)}
-                placeholder='Card title'
-                aria-label='Card title'
+                placeholder={t.cardDialog.title}
+                aria-label={t.cardDialog.title}
                 maxLength={CARD_TITLE_MAX_LENGTH}
                 autoFocus
                 className='w-full rounded-xl border border-[var(--stroke)] bg-white px-3 py-2 font-display text-base font-semibold text-[var(--primary-blue)] outline-none transition focus:border-[var(--primary-blue)]'
@@ -331,7 +339,7 @@ export const CardDialog = ({
             <div className='flex flex-wrap items-center justify-between gap-2'>
               {/* The board's labels: filled when the card has one, outlined when not. */}
               {labels.length > 0 ? (
-                <div role='group' aria-label='Labels' className='flex flex-wrap gap-1.5'>
+                <div role='group' aria-label={t.labels.title} className='flex flex-wrap gap-1.5'>
                   {labels.map((label) => {
                     const applied = labelIds.includes(label.id)
                     const { hex, text } = LABEL_COLORS[label.color]
@@ -362,15 +370,15 @@ export const CardDialog = ({
                     type='date'
                     value={targetDate}
                     onChange={(event) => setTargetDate(event.target.value)}
-                    aria-label='Target date'
-                    title='Target date'
+                    aria-label={t.card.targetDate}
+                    title={t.card.targetDate}
                     className='rounded-xl border border-[var(--stroke)] bg-white px-3 py-2 text-sm text-[var(--navy-dark)] outline-none transition focus:border-[var(--primary-blue)]'
                   />
                   {targetDate ? (
                     <button
                       type='button'
                       onClick={() => setTargetDate('')}
-                      aria-label='Clear target date'
+                      aria-label={t.card.clearTargetDate}
                       className='rounded-full p-1.5 text-black/50 transition hover:bg-black/5 hover:text-black'
                     >
                       <svg viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2' strokeLinecap='round' className='h-3.5 w-3.5' aria-hidden='true'>
@@ -382,12 +390,12 @@ export const CardDialog = ({
                 <select
                   value={columnId}
                   onChange={(event) => setColumnId(event.target.value)}
-                  aria-label='Status'
+                  aria-label={t.cardDialog.status}
                   className='min-w-44 rounded-xl border border-[var(--stroke)] bg-white px-3 py-2 text-sm text-[var(--navy-dark)] outline-none transition focus:border-[var(--primary-blue)]'
                 >
                   {columns.map((column) => (
                     <option key={column.id} value={column.id}>
-                      {column.title}
+                      {columnName(t, column)}
                     </option>
                   ))}
                 </select>
@@ -402,11 +410,11 @@ export const CardDialog = ({
                   setDetails(markdown)
                 }}
                 onChange={setDetails}
-                ariaLabel='Card details'
+                ariaLabel={t.editor.details}
               />
               <div className='mt-1 flex justify-end gap-3'>
                 <span className='mr-auto hidden text-xs text-black/40 sm:inline'>
-                  Esc to close · ⌘/Ctrl+Enter to save
+                  {t.cardDialog.shortcuts}
                 </span>
                 <Counter length={details.length} max={CARD_DETAILS_MAX_LENGTH} />
               </div>
@@ -421,14 +429,14 @@ export const CardDialog = ({
                   onClick={requestClose}
                   className='rounded-full border border-[var(--stroke)] px-4 py-2 text-xs font-semibold uppercase tracking-wide text-[var(--gray-text)] transition hover:text-[var(--navy-dark)]'
                 >
-                  Cancel
+                  {t.common.cancel}
                 </button>
                 <button
                   type='submit'
                   disabled={!canSave}
                   className='rounded-full bg-[var(--secondary-purple)] px-4 py-2 text-xs font-semibold uppercase tracking-wide text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40'
                 >
-                  {mode === 'create' ? 'Add card' : 'Save'}
+                  {mode === 'create' ? t.cardDialog.addCard : t.common.save}
                 </button>
               </div>
             </div>
@@ -446,7 +454,7 @@ export const CardDialog = ({
                 {initialDetails ? (
                   <MarkdownContent markdown={initialDetails} />
                 ) : (
-                  <p className='text-sm text-black/40'>No description.</p>
+                  <p className='text-sm text-black/40'>{t.cardDialog.noDescription}</p>
                 )}
               </div>
               {/* Labels left, target date right, like the edit row. In Done the
@@ -472,7 +480,7 @@ export const CardDialog = ({
                   onClick={requestClose}
                   className='rounded-full border border-[var(--stroke)] px-4 py-2 text-xs font-semibold uppercase tracking-wide text-[var(--gray-text)] transition hover:text-[var(--navy-dark)]'
                 >
-                  Close
+                  {t.common.close}
                 </button>
                 <button
                   type='button'
@@ -480,7 +488,7 @@ export const CardDialog = ({
                   autoFocus
                   className='rounded-full bg-[var(--secondary-purple)] px-4 py-2 text-xs font-semibold uppercase tracking-wide text-white transition hover:brightness-110'
                 >
-                  Edit
+                  {t.common.edit}
                 </button>
               </div>
             </div>
@@ -491,20 +499,22 @@ export const CardDialog = ({
         open={discardOpen}
         title={
           messagesDirty && (pendingDiscard !== 'close' || !cardDirty)
-            ? 'Discard message?'
-            : 'Discard changes?'
+            ? t.cardDialog.discardMessageTitle
+            : t.cardDialog.discardChangesTitle
         }
         message={
           pendingDiscard === 'save'
-            ? 'Your unsent message will be lost when the card is saved.'
+            ? t.cardDialog.discardOnSave
             : pendingDiscard === 'close' && cardDirty && messagesDirty
-              ? 'Your unsaved changes and your unsent message will be lost.'
+              ? t.cardDialog.discardBoth
               : messagesDirty
-                ? 'Your unsent message will be lost.'
-                : 'Your unsaved changes to this card will be lost.'
+                ? t.cardDialog.discardMessage
+                : t.cardDialog.discardChanges
         }
-        confirmLabel={pendingDiscard === 'save' ? 'Discard and save' : 'Discard'}
-        cancelLabel='Keep editing'
+        confirmLabel={
+          pendingDiscard === 'save' ? t.cardDialog.discardAndSave : t.cardDialog.discard
+        }
+        cancelLabel={t.cardDialog.keepEditing}
         onConfirm={() => {
           setPendingDiscard(null)
           if (pendingDiscard === 'edit') {
