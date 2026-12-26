@@ -830,3 +830,20 @@ def test_an_admin_sets_each_users_language() -> None:
     assert (renamed["nickname"], renamed["language"]) == ("Ama", "es")
     changed = user(client.patch(f"/api/users/{added['id']}", json={"language": "en"}).json())
     assert (changed["nickname"], changed["language"]) == ("Ama", "en")
+
+
+def test_users_choose_their_own_language_on_the_profile() -> None:
+    member, other = make_user("member"), make_user("other")
+    as_user(member)
+    client.patch("/api/profile", json={"nickname": "Vetra"})
+
+    # The role is not a user's to change: it is ignored.
+    profile = client.patch("/api/profile", json={"language": "es", "role": "admin"}).json()
+    assert (profile["language"], profile["nickname"], profile["role"]) == ("es", "Vetra", "user")
+    assert client.get("/api/auth/session").json()["language"] == "es"
+    renamed = client.patch("/api/profile", json={"nickname": "Nyx"}).json()
+    assert (renamed["language"], renamed["nickname"]) == ("es", "Nyx")
+
+    # Only their own.
+    as_user(other)
+    assert client.get("/api/profile").json()["language"] == "en"

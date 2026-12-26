@@ -1,15 +1,16 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ProfileView } from '@/components/ProfileView'
-import { getProfile, updateNickname, type Profile } from '@/lib/api'
+import { getProfile, updateProfile, type Profile } from '@/lib/api'
 
-vi.mock('@/lib/api', () => ({ getProfile: vi.fn(), updateNickname: vi.fn() }))
+vi.mock('@/lib/api', () => ({ getProfile: vi.fn(), updateProfile: vi.fn() }))
 
 const profile = (overrides: Partial<Profile> = {}): Profile => ({
   email: 'gerry@example.com',
   nickname: null,
   pictureUrl: 'https://lh3.googleusercontent.com/a/gerry',
   role: 'user',
+  language: 'en',
   boards: [
     { id: 'b-1', title: 'Hyperion', position: 0, isOwner: true, ownerEmail: 'gerry@example.com', ownerNickname: null },
     { id: 'b-2', title: 'Nexus', position: 0, isOwner: false, ownerEmail: 'tann@example.com', ownerNickname: 'Tann' },
@@ -37,7 +38,7 @@ describe('ProfileView', () => {
 
   it('saves only a changed nickname, trimmed, and reports it', async () => {
     vi.mocked(getProfile).mockResolvedValue(profile())
-    vi.mocked(updateNickname).mockResolvedValue(profile({ nickname: 'Pathfinder' }))
+    vi.mocked(updateProfile).mockResolvedValue(profile({ nickname: 'Pathfinder' }))
     const onSaved = vi.fn()
     render(<ProfileView remote onOpenBoard={vi.fn()} onSaved={onSaved} />)
 
@@ -52,11 +53,30 @@ describe('ProfileView', () => {
     expect(screen.getByText('13/32')).toBeInTheDocument()
     await userEvent.click(save)
 
-    expect(updateNickname).toHaveBeenCalledWith('Pathfinder')
+    expect(updateProfile).toHaveBeenCalledWith({ nickname: 'Pathfinder' })
     expect(await screen.findByRole('status')).toHaveTextContent('Saved.')
     expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ nickname: 'Pathfinder' }))
     expect(screen.getByRole('heading', { level: 1, name: 'Profile' })).toBeInTheDocument()
     expect(screen.getByText('Pathfinder', { selector: 'p' })).toBeInTheDocument()
+    expect(save).toBeDisabled()
+  })
+
+  it('saves only a changed language, and reports it', async () => {
+    vi.mocked(getProfile).mockResolvedValue(profile({ nickname: 'Pathfinder' }))
+    vi.mocked(updateProfile).mockResolvedValue(profile({ nickname: 'Pathfinder', language: 'es' }))
+    const onSaved = vi.fn()
+    render(<ProfileView remote onOpenBoard={vi.fn()} onSaved={onSaved} />)
+
+    const save = await screen.findByRole('button', { name: 'Save' })
+    const select = screen.getByLabelText(/^Language/)
+    expect(select).toHaveValue('en')
+    await userEvent.selectOptions(select, 'Español')
+    await userEvent.click(save)
+
+    expect(updateProfile).toHaveBeenCalledWith({ language: 'es' })
+    expect(await screen.findByRole('status')).toHaveTextContent('Saved.')
+    expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ language: 'es' }))
+    expect(select).toHaveValue('es')
     expect(save).toBeDisabled()
   })
 
@@ -68,13 +88,13 @@ describe('ProfileView', () => {
     expect(screen.getByText(/Your Google photo shows here/)).toBeInTheDocument()
   })
 
-  it('says so when the nickname cannot be saved', async () => {
+  it('says so when the changes cannot be saved', async () => {
     vi.mocked(getProfile).mockResolvedValue(profile())
-    vi.mocked(updateNickname).mockRejectedValue(new Error('nope'))
+    vi.mocked(updateProfile).mockRejectedValue(new Error('nope'))
     render(<ProfileView remote onOpenBoard={vi.fn()} />)
 
     await userEvent.type(await screen.findByLabelText(/^Nickname/), 'Ryder')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Unable to save your nickname')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Unable to save your profile')
   })
 })

@@ -42,6 +42,7 @@ const signInAs = (role: 'admin' | 'user', extra: { nickname?: string; pictureUrl
     nickname: extra.nickname ?? null,
     pictureUrl: extra.pictureUrl ?? null,
     role,
+    language: 'en',
   })
 
 const openAccountMenu = async () => {

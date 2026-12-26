@@ -38,6 +38,7 @@ export type Session = {
   nickname: string | null;
   pictureUrl: string | null;
   role: Role | null;
+  language: Language;
 };
 
 export const getSession = () => request<Session>("/api/auth/session");
@@ -216,22 +217,26 @@ export const deleteUser = (userId: string) =>
   request<User[]>(`/api/users/${userId}`, { method: "DELETE" });
 
 // The signed-in user's profile: their email (fixed), Google photo, nickname,
-// app role, and the boards they can open (owned first). Only the nickname can
-// be changed; an empty one shows the email again.
+// app role, language, and the boards they can open (owned first). Only the
+// nickname and the language can be changed.
 export type Profile = {
   email: string | null;
   nickname: string | null;
   pictureUrl: string | null;
   role: Role | null;
+  language: Language;
   boards: BoardSummary[];
 };
 
 export const getProfile = () => request<Profile>("/api/profile");
 
-export const updateNickname = (nickname: string) =>
+// Omitted fields keep their value; an empty nickname shows the email again.
+export type ProfileChanges = { nickname?: string; language?: Language };
+
+export const updateProfile = (changes: ProfileChanges) =>
   request<Profile>("/api/profile", {
     method: "PATCH",
-    body: JSON.stringify({ nickname }),
+    body: JSON.stringify(changes),
   });
 
 // A card's thread: everyone who can open the board posts; only a message's

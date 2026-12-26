@@ -149,8 +149,8 @@ shape as `GET /api/board`.
   `author` is the email (`null` once deleted) and `mine` marks the caller's own.
 - `GET /api/profile` returns the caller's `email`, `nickname`, `pictureUrl`, `role`,
   `language`, and `boards` (as in `GET /api/boards`). `PATCH /api/profile` accepts
-  `{ "nickname": "..." }`: trimmed, at most 32 characters, printable; empty clears
-  it. `GET /api/auth/session` carries `nickname`, `pictureUrl`, and `language` too.
+  `nickname` (trimmed, at most 32 characters, printable; empty clears it), `language`
+  (`en` or `es`), or both; an omitted field keeps its value. `GET /api/auth/session` carries `nickname`, `pictureUrl`, and `language` too.
 - `/api/users` is admin-only, and every change returns the refreshed list, where each
   user has a `language`. `POST` accepts
   `{ "email": "...", "role": "user", "nickname": "", "language": "en" }` (all but the
